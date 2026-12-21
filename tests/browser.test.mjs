@@ -1,0 +1,478 @@
+/* 浏览器冒烟测试：Chrome headless + CDP，真实点击与 localStorage
+ * 运行：node tests/browser.test.mjs
+ */
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync, existsSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = join(ROOT, 'shots');
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const PORT = 9333;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+if (!existsSync(CHROME)) { console.error('找不到 Chrome：' + CHROME); process.exit(2); }
+mkdirSync(SHOTS, { recursive: true });
+
+let passed = 0;
+const failures = [];
+function check(name, cond, extra) {
+  if (cond) { passed += 1; console.log('  ✓ ' + name); }
+  else { failures.push(name + (extra ? ' — ' + extra : '')); console.log('  ✗ ' + name + (extra ? ' — ' + extra : '')); }
+}
+
+const profile = mkdtempSync(join(tmpdir(), 'teardown-cdp-'));
+const chrome = spawn(CHROME, [
+  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile,
+  '--window-size=1440,1100', 'about:blank'
+], { stdio: 'ignore' });
+
+async function waitChrome() {
+  for (let i = 0; i < 80; i += 1) {
+    try {
+      const res = await fetch('http://127.0.0.1:' + PORT + '/json/version');
+      if (res.ok) return await res.json();
+    } catch (e) { /* not ready */ }
+    await sleep(150);
+  }
+  throw new Error('Chrome 调试端口未就绪');
+}
+
+let nextId = 0;
+const pending = new Map();
+const events = [];
+let ws;
+
+function send(method, params = {}) {
+  const id = ++nextId;
+  ws.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP 超时：' + method)); }, 15000);
+    pending.set(id, { resolve, reject, timer });
+  });
+}
+
+async function evaluate(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error('页面脚本异常：' + (r.exceptionDetails.text || '') + ' ' + (r.exceptionDetails.exception?.description || ''));
+  return r.result.value;
+}
+
+async function waitFor(expression, timeout = 8000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    try { if (await evaluate(expression)) return true; } catch (e) { /* retry */ }
+    await sleep(120);
+  }
+  return false;
+}
+
+async function shot(name) {
+  const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  writeFileSync(join(SHOTS, name), Buffer.from(r.data, 'base64'));
+  console.log('  · 截图 ' + name);
+}
+
+const base = pathToFileURL(join(ROOT, 'index.html')).href;
+
+async function main() {
+  const version = await waitChrome();
+  console.log('Chrome ' + version.Browser);
+  const list = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json();
+  const target = list.find((t) => t.type === 'page');
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  ws.onmessage = (msg) => {
+    const data = JSON.parse(msg.data);
+    if (data.id && pending.has(data.id)) {
+      const p = pending.get(data.id);
+      pending.delete(data.id);
+      clearTimeout(p.timer);
+      if (data.error) p.reject(new Error(JSON.stringify(data.error)));
+      else p.resolve(data.result);
+    } else if (data.method) {
+      events.push(data.method);
+      if (data.method === 'Runtime.exceptionThrown') events.push('EXC:' + JSON.stringify(data.params.exceptionDetails));
+    }
+  };
+
+  await send('Page.enable');
+  await send('Runtime.enable');
+  await send('Log.enable');
+  await send('Page.navigate', { url: base });
+
+  check('总览页渲染（无产品卡片）', await waitFor("document.querySelectorAll('.stat-card').length === 4 && document.querySelectorAll('.product-card').length === 0 && document.readyState === 'complete'"));
+  check('顶栏导出按钮存在', await evaluate("!!document.querySelector('[data-action=\"export-json\"]')"));
+  check('侧边栏含 14 个产品入口', (await evaluate("document.querySelectorAll('.side-product').length")) >= 14);
+  check('铁架床 2401 在侧边栏', await evaluate("Array.from(document.querySelectorAll('.side-product')).some(a => a.textContent.includes('铁架床 2401'))"));
+  check('侧边栏可收起且内容区撑满', await (async () => {
+    await evaluate("document.querySelector('[data-action=\"toggle-sidebar\"]').click()");
+    await sleep(200);
+    const hidden = await evaluate("(() => { const s = document.querySelector('.sidebar'); if (!s) return true; const cs = getComputedStyle(s); return cs.display === 'none' || cs.visibility === 'hidden' || s.getBoundingClientRect().width === 0; })()");
+    const wide = await evaluate("document.querySelector('.content').getBoundingClientRect().width > 1200");
+    await evaluate("document.querySelector('[data-action=\"toggle-sidebar\"]').click()");
+    await sleep(200);
+    return hidden && wide;
+  })());
+  await evaluate("location.hash = '#/category/furniture'");
+  check('品类页列出产品行', await waitFor("document.querySelectorAll('.prod-row').length >= 6"));
+  await shot('01-products.png');
+
+  // 拆解页：树 + 部件详情 + 改材料 + 保存
+  await evaluate("location.hash = '#/product/wp-01'");
+  check('拆解树渲染', await waitFor("document.querySelectorAll('.tree-row.part').length >= 20"));
+  await evaluate("document.querySelector('.tree-row.part').click()");
+  check('部件详情表单出现', await waitFor("!!document.getElementById('live-score')"));
+  const scoreText = await evaluate("document.getElementById('live-score').querySelector('b').textContent");
+  check('匹配分是数字', /^\d+$/.test(scoreText), scoreText);
+  check('替代材料按钮 >= 4', (await evaluate("document.querySelectorAll('.alts .alt').length")) >= 4);
+  const beforeMat = await evaluate("document.getElementById('edit-part-material').value");
+  await evaluate("document.querySelector('.alts .alt:last-child').click()");
+  await sleep(150);
+  const afterMat = await evaluate("document.getElementById('edit-part-material').value");
+  check('点替代材料后选材切换', afterMat !== beforeMat, beforeMat + ' -> ' + afterMat);
+  check('匹配分已重算', /^\d+$/.test(await evaluate("document.getElementById('live-score').querySelector('b').textContent")));
+  await evaluate("document.querySelector('[data-action=\"save-part\"]').click()");
+  await sleep(400);
+  check('保存后出现 toast', await evaluate("document.getElementById('toast').classList.contains('show')"));
+
+  // 目录产品：平板走步机详情
+  await evaluate("location.hash = '#/product/tm-1025101'");
+  check('走步机产品页渲染', await waitFor("document.querySelectorAll('.tree-row.part').length >= 18"));
+  check('走步机标题正确', await evaluate("document.querySelector('h1').textContent.includes('SP1025101')"));
+
+  // 材料库 + 抽屉 + 图鉴
+  await evaluate("location.hash = '#/materials'");
+  check('材料库表格渲染', await waitFor("document.querySelectorAll('.data-table tbody tr').length >= 49"));
+  await evaluate("document.querySelector('.data-table tbody tr').click()");
+  check('材料抽屉打开', await waitFor("document.getElementById('drawer').classList.contains('open')"));
+  check('雷达图渲染', await evaluate("!!document.querySelector('.drawer .radar polygon')"));
+  check('材料抽屉展示国标牌号与力学性能', await waitFor("document.querySelectorAll('.drawer .std-item').length >= 1 && document.querySelector('.drawer').innerText.indexOf('Q235B') >= 0 && document.querySelector('.drawer').innerText.indexOf('GB/T 700-2006') >= 0"));
+  check('标准链接指向国家标准全文公开系统', await evaluate("document.querySelector('.drawer .std-head a').href.indexOf('openstd.samr.gov.cn') >= 0"));
+  check('力学性能数值已渲染', await evaluate("document.querySelector('.drawer .std-props').innerText.indexOf('235') >= 0"));
+  await sleep(350);
+  await evaluate("document.getElementById('toast').classList.remove('show')");
+  await shot('03-materials.png');
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  check('材料抽屉关闭', await waitFor("!document.getElementById('drawer').classList.contains('open')"));
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('PP 聚丙烯') >= 0).click()");
+  check('PP 材料抽屉展示牌号与标准', await waitFor("document.querySelector('.drawer').innerText.indexOf('1040N') >= 0 && document.querySelector('.drawer').innerText.indexOf('GB/T 12670-2008') >= 0"));
+  check('PP 牌号力学性能数值渲染', await evaluate("document.querySelector('.drawer .std-props').innerText.indexOf('≥ 31') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('ABS') >= 0).click()");
+  check('ABS 材料抽屉展示公开解读标识', await waitFor("document.querySelector('.drawer').innerText.indexOf('GB/T 12672-2025') >= 0 && document.querySelector('.drawer').innerText.indexOf('公开解读') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('尼龙 PA6') >= 0).click()");
+  check('PA6 材料抽屉展示行业典型值', await waitFor("document.querySelector('.drawer').innerText.indexOf('1013B') >= 0 && document.querySelector('.drawer').innerText.indexOf('典型值') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('PC/ABS') >= 0).click()");
+  check('PC/ABS 材料抽屉展示行业物性表', await waitFor("document.querySelector('.drawer').innerText.indexOf('CYCOLOY C1200HF-100') >= 0 && document.querySelector('.drawer').innerText.indexOf('行业资料') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('PVC 聚氯乙烯') >= 0).click()");
+  check('PVC 材料抽屉展示国标解读与力学值', await waitFor("document.querySelector('.drawer').innerText.indexOf('GB/T 8814-2017') >= 0 && document.querySelector('.drawer').innerText.indexOf('公开解读') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('TPU 热塑性聚氨酯') >= 0).click()");
+  check('TPU 材料抽屉展示撕裂强度等行业典型值', await waitFor("document.querySelector('.drawer').innerText.indexOf('Desmopan 255') >= 0 && document.querySelector('.drawer').innerText.indexOf('撕裂强度') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('刨花板') >= 0).click()");
+  check('刨花板抽屉展示国标解读与依据', await waitFor("document.querySelector('.drawer').innerText.indexOf('P2 型刨花板') >= 0 && document.querySelector('.drawer').innerText.indexOf('GB/T 4897-2015') >= 0 && document.querySelector('.drawer').innerText.indexOf('公开解读') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('MDF 密度板') >= 0).click()");
+  check('MDF 密度板抽屉展示国标解读与静曲强度', await waitFor("document.querySelector('.drawer').innerText.indexOf('GB/T 11718-2021') >= 0 && document.querySelector('.drawer .std-props').innerText.indexOf('≥ 24') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('电机铜线') >= 0).click()");
+  check('电机铜线抽屉展示 QZ-2 手册值与行业资料依据', await waitFor("document.querySelector('.drawer').innerText.indexOf('QZ-2') >= 0 && document.querySelector('.drawer').innerText.indexOf('行业资料') >= 0 && document.querySelector('.drawer .std-props').innerText.indexOf('0.02842') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('瓦楞纸箱') >= 0).click()");
+  check('瓦楞纸箱抽屉展示 GB/T 6544-2026 摘要', await waitFor("document.querySelector('.drawer').innerText.indexOf('GB/T 6544-2026') >= 0 && document.querySelector('.drawer').innerText.indexOf('公开解读') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("[...document.querySelectorAll('.data-table tbody tr')].find(r => r.innerText.indexOf('干电池') >= 0).click()");
+  check('干电池抽屉展示 Procell AA 行业物性值', await waitFor("document.querySelector('.drawer').innerText.indexOf('Procell AA') >= 0 && document.querySelector('.drawer .std-props').innerText.indexOf('3075') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("document.querySelector('[data-view=\"gallery\"]').click()");
+  check('材料图鉴渲染', await waitFor("document.querySelectorAll('.mat-gallery .mat-card').length >= 49"));
+  await shot('08-materials-gallery.png');
+
+  // 选配工坊
+  await evaluate("location.hash = '#/workshop/wp-01'");
+  check('工坊控件渲染', await waitFor("!!document.getElementById('ws-scenario')"));
+  await evaluate("document.getElementById('ws-scenario').value = 'gift'");
+  await evaluate("document.getElementById('ws-budget').value = '45'");
+  await evaluate("document.querySelector('[data-action=\"gen-schemes\"]').click()");
+  check('生成 3 档方案', await waitFor("document.querySelectorAll('.scheme-card').length === 3"));
+  check('方案卡显示单台成本', (await evaluate("document.querySelector('.scheme-card .scheme-cost')?.textContent || ''")).includes('单台成本'));
+  const before = await evaluate("document.querySelector('.scheme-table tbody tr select').value");
+  await evaluate(`(() => {
+    const s = document.querySelector('.scheme-table tbody tr select');
+    const other = Array.from(s.options).find(o => o.value !== s.value);
+    s.value = other.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await sleep(400);
+  check('方案内换材料并重算', before !== (await evaluate("document.querySelector('.scheme-table tbody tr select').value")));
+  await sleep(300);
+  await evaluate("document.getElementById('toast').classList.remove('show')");
+  await shot('04-workshop.png');
+
+  // 方案对比
+  await evaluate("location.hash = '#/compare/wp-01'");
+  check('对比页三档列', await waitFor("document.querySelectorAll('.compare-table thead th').length === 4"));
+  check('对比表有差异高亮', (await evaluate("document.querySelectorAll('.compare-table .cmp-cell.diff').length")) >= 1);
+  await sleep(250);
+  await shot('06-compare.png');
+
+  // 产品模型
+  await evaluate("location.hash = '#/model/wp-01'");
+  check('产品模型 SVG 渲染', await waitFor("!!document.querySelector('.model-canvas svg')"));
+  check('模型含部件块', (await evaluate("document.querySelectorAll('.model-canvas .part-rect').length")) >= 20);
+  await evaluate("document.querySelector('[data-action=\"model-tier\"][data-tier=\"flagship\"]').click()");
+  await sleep(200);
+  check('模型可切换档位', await evaluate("!!document.querySelector('[data-action=\"model-tier\"].on[data-tier=\"flagship\"]')"));
+  await shot('09-model.png');
+
+  // 报告
+  await evaluate("location.hash = '#/report/wp-01'");
+  check('报告 iframe 出现', await waitFor("!!document.getElementById('report-frame')"));
+  await sleep(600);
+  check('报告内容含产品名', (await evaluate("(() => { const d = document.getElementById('report-frame').contentDocument; return d && d.body ? d.body.innerText.slice(0, 200) : ''; })()")).includes('走步机'));
+  await shot('05-report.png');
+
+  // BOM 导入：构造 CSV 拖入 → 预览 → 全部确认 → 落库
+  await evaluate("location.hash = '#/import'");
+  check('导入页空状态', await waitFor("!!document.getElementById('import-drop')"));
+  await evaluate(`(() => {
+    const csv = '分组,部件名称,材料,数量\\n机架,主梁,Q235,1\\n坐垫,坐垫海绵,PU泡棉,1';
+    const file = new File([csv], 'bom.csv', { type: 'text/csv' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const zone = document.getElementById('import-drop');
+    zone.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  })()`);
+  check('导入预览表出现', await waitFor("document.querySelectorAll('.import-table tbody tr').length === 2"));
+  check('材料自动匹配', await evaluate("document.querySelector('.import-table').textContent.includes('Q235 冷轧钢管')"));
+  await evaluate("document.querySelector('[data-action=\"import-confirm-all\"]').click()");
+  await sleep(300);
+  check('全部确认后按钮可用', await evaluate("!document.querySelector('[data-action=\"import-commit\"]').disabled"));
+  await shot('07-import.png');
+  await evaluate("document.querySelector('[data-action=\"import-commit\"]').click()");
+  check('导入后进入产品页', await waitFor("!!document.querySelector('.page-head h1') && document.querySelector('.page-head h1').textContent.includes('bom')"));
+  check('导入产品含 2 个配件', await evaluate("document.querySelectorAll('.tree-row.part').length === 2"));
+
+  // 渠道毛利：出厂价 + 平台售价（巴西平台预建）
+  await evaluate("location.hash = '#/product/wp-01'");
+  check('产品页渠道面板出现', await waitFor("!!document.getElementById('co-factory')"));
+  check('巴西平台渠道已预建（含 TikTok Shop）', (await evaluate("document.querySelectorAll('.channel-table tbody tr').length")) >= 5);
+  check('TikTok Shop 在平台列表', await evaluate("Array.from(document.querySelectorAll('.channel-table select[data-field=\"platform\"] option')).some(function (o) { return o.value === 'TikTok Shop'; })"));
+  check('产品整机图出现', await evaluate("!!document.querySelector('.hero-media img')"));
+  await evaluate("document.querySelector('[data-action=\"add-channel\"]').click()");
+  check('新增渠道行', await waitFor("document.querySelectorAll('.channel-table tbody tr').length >= 1"));
+  await evaluate("document.getElementById('co-factory').value = '300'");
+  await evaluate(`(() => {
+    const r = document.querySelector('.channel-table tbody tr');
+    const set = (f, v) => { const el = r.querySelector('[data-field="' + f + '"]'); if (el) el.value = v; };
+    set('platform', 'Mercado Livre'); set('name', '自营'); set('price', '1099'); set('warehouseCostCNY', '50');
+  })()`);
+  await evaluate("document.querySelector('[data-action=\"save-cost\"]').click()");
+  await sleep(500);
+  check('佣金按售价区间自动套用', await evaluate("(document.querySelector('.channel-table .fee-cell') || {}).textContent ? document.querySelector('.channel-table .fee-cell').textContent.indexOf('13%') >= 0 : false"));
+  check('未填海运费时用到仓成本且不扣出厂价', await evaluate("document.body.innerText.indexOf('用到仓成本（不扣出厂价）') >= 0"));
+  check('到仓成本可选美元/人民币等币种', await evaluate("!!document.querySelector('[data-field=\"warehouseCurrency\"] option[value=\"USD\"]') && document.querySelector('[data-field=\"warehouseCurrency\"]').value === 'CNY'"));
+  check('到仓成本输入框足够宽（≥90px）', (await evaluate("document.querySelector('.warehouse-cell input').getBoundingClientRect().width")) >= 90);
+  const marginWithWarehouse = parseFloat(await evaluate("document.querySelector('.channel-table tbody tr .score-chip').textContent"));
+  await evaluate("document.querySelector('.channel-table tbody tr [data-field=\"freightCNY\"]').value = '80'");
+  await evaluate("document.querySelector('[data-action=\"save-cost\"]').click()");
+  await sleep(500);
+  check('填了海运费优先用海运费', await evaluate("document.body.innerText.indexOf('用海运费') >= 0"));
+  const marginWithFreight = parseFloat(await evaluate("document.querySelector('.channel-table tbody tr .score-chip').textContent"));
+  check('海运费降低毛利率', marginWithFreight < marginWithWarehouse, marginWithWarehouse + ' -> ' + marginWithFreight);
+  await sleep(400);
+  check('保存后渠道毛利出现', await evaluate("!!document.querySelector('.channel-table .score-chip')"));
+
+  // 拆解图（结构分层 + 部件标注 + 材料说明 + 点击看牌号/力学性能）
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"diagram\"]').click()");
+  check('拆解图 SVG 渲染', await waitFor("!!document.querySelector('svg.diagram-svg')"));
+  check('拆解图覆盖全部部件', (await evaluate("document.querySelectorAll('.diagram-svg .dg-part').length")) === 24);
+  check('拆解图按配件生成结构卡', (await evaluate("document.querySelectorAll('.diagram-svg .dg-part-card').length")) === 24);
+  check('拆解图显示结构分层与材料族图例', await evaluate("!!document.querySelector('.dg-layer-flow') && !!document.querySelector('.dg-legend')"));
+  check('拆解图标注部件材料名', await waitFor("document.querySelector('.diagram-svg').textContent.indexOf('Q235 冷轧钢管') >= 0"));
+  check('配件卡逐个展开系统层/部件层/材料层', await evaluate("(function(){var t=document.querySelector('.diagram-svg').textContent;return t.indexOf('系统层')>=0&&t.indexOf('部件层')>=0&&t.indexOf('材料层')>=0&&t.indexOf('材料说明：')>=0;})()"));
+  await sleep(300);
+  await shot('10-diagram.png');
+  await evaluate("document.querySelector('.diagram-svg .dg-part[data-action=\"open-material\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  check('点击拆解图部件打开材料抽屉', await waitFor("document.getElementById('drawer').classList.contains('open')"));
+  check('拆解图抽屉展示牌号与力学性能', await waitFor("document.querySelector('.drawer').innerText.indexOf('牌号与力学性能') >= 0 && !!document.querySelector('.drawer .std-props') && document.querySelectorAll('.drawer .std-item').length >= 1"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
+  await evaluate("document.querySelector('[data-action=\"diagram-mode\"][data-mode=\"module\"]').click()");
+  check('拆解图可切换为按功能模块', await waitFor("document.querySelector('.diagram-svg').textContent.indexOf('按功能模块爆炸展开') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"diagram-mode\"][data-mode=\"part\"]').click()");
+  check('拆解图可切回按配件逐个展开', await waitFor("document.querySelector('.diagram-svg').textContent.indexOf('按配件逐个展开') >= 0"));
+
+  // 三视角 + 功能 + 工艺 + 检查表
+  check('产品页有六个拆解视角（含拆解图与向导）', (await evaluate("document.querySelectorAll('.view-tab').length")) === 6);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"function\"]').click()");
+  check('功能拆解卡渲染', await waitFor("document.querySelectorAll('.fn-card').length >= 4"));
+  check('功能卡显示成本', await evaluate("document.querySelector('.fn-card').innerText.indexOf('R$') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
+  check('材料工艺表渲染', await waitFor("document.querySelectorAll('.proc-table tbody tr').length >= 20"));
+  await evaluate("document.querySelector('.proc-table tbody tr').click()");
+  check('点工艺行回到结构并打开部件', await waitFor("document.getElementById('proc-rows') && document.querySelectorAll('#proc-rows .proc-row').length >= 1"));
+  const procBefore = await evaluate("document.querySelectorAll('#proc-rows .proc-row').length");
+  await evaluate("document.querySelector('[data-action=\"step-add\"]').click()");
+  await evaluate("document.querySelector('[data-action=\"save-part\"]').click()");
+  await sleep(400);
+  const procAfter = await evaluate("document.querySelectorAll('#proc-rows .proc-row').length");
+  check('工艺步骤可新增并保存', procAfter === procBefore + 1, procBefore + ' -> ' + procAfter);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"checklist\"]').click()");
+  check('检查表渲染', await waitFor("document.querySelectorAll('.ck-item').length >= 5"));
+  const ckBefore = await evaluate("document.querySelector('.ck-progress b').textContent");
+  await evaluate("(() => { const cb = document.querySelectorAll('.ck-item input')[1]; cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await sleep(300);
+  const ckAfter = await evaluate("document.querySelector('.ck-progress b').textContent");
+  check('勾选检查项后进度变化', ckBefore !== ckAfter, ckBefore + ' -> ' + ckAfter);
+  await shot('34-views.png');
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"structure\"]').click()");
+  await sleep(200);
+
+  await evaluate("location.hash = '#/channels'");
+  check('渠道毛利页汇总渲染', await waitFor("document.body.innerText.indexOf('按渠道汇总') >= 0 && document.body.innerText.indexOf('家用折叠走步机') >= 0"));
+  check('平台费率表含 TikTok Shop 与分档', await evaluate("document.body.innerText.indexOf('平台费率') >= 0 && document.body.innerText.indexOf('TikTok Shop') >= 0 && document.body.innerText.indexOf('R$80–99.99') >= 0"));
+  check('实时汇率面板出现', (await evaluate("document.querySelectorAll('.fx-row').length")) === 4);
+  await shot('14-channels.png');
+
+  // 识图补全：通义千问 VL 识图拆解（/api/analyze 桩）+ 链接抓取 → 逐项确认 → 生成产品
+  await evaluate("location.hash = '#/autofill'");
+  check('自动补全页渲染', await waitFor("!!document.getElementById('af-name')"));
+  const AI_STUB = {
+    provider: 'dashscope:qwen3-vl-plus', title: '链接抓取折叠走步机 静音款',
+    category: 'fitness', categoryName: '健身器材', subCategory: '走步机',
+    specs: [{ key: '承重', value: '100 kg', evidence: '页面参数', confidence: 'high' }, { key: '跑带宽度', value: '42 cm', evidence: '图片中跑带', confidence: 'medium' }],
+    parts: [
+      { name: '跑带', module: '行走系统', layer: '零件', role: '功能件', qty: 1, importance: 5, materialClass: '橡胶/弹性体', materialHint: 'PVC 聚氯乙烯', connection: '无', process: ['裁切', '成型'], evidence: '图片中部黑色环形带', confidence: 'high' },
+      { name: '主框架钢管', module: '机架系统', layer: '零件', role: '结构件', qty: 2, importance: 5, materialClass: '金属', materialHint: 'Q235 冷轧钢管', connection: '焊接', process: ['下料', '焊接'], evidence: '图片前立管', confidence: 'high' },
+      { name: '跑板', module: '行走系统', layer: '零件', role: '结构件', qty: 1, importance: 4, materialClass: '板材', materialHint: 'MDF 密度板', connection: '无', process: [], evidence: '图片跑带下方', confidence: 'medium' },
+      { name: '直流电机', module: '驱动与电控', layer: '零件', role: '功能件', qty: 1, importance: 5, materialClass: '电子/磁材', materialHint: '电机铜线 + 硅钢片', connection: '螺栓', process: [], evidence: '结构推断', confidence: 'low' },
+      { name: '控制器主板', module: '驱动与电控', layer: '零件', role: '电子件', qty: 1, importance: 4, materialClass: '电子/磁材', materialHint: '电子主板（PCBA）', connection: '螺栓', process: [], evidence: '结构推断', confidence: 'low' },
+      { name: '整机纸箱', module: '包装与物流', layer: '包装', role: '包装', qty: 1, importance: 2, materialClass: '包装', materialHint: '瓦楞纸箱', connection: '无', process: [], evidence: '结构推断', confidence: 'low' }
+    ],
+    warnings: ['跑板厚度看不清，建议补图']
+  };
+  // 链接抓取：前端桩验证字段回填与草稿（后端 /api/link 由 server 测试覆盖）
+  await evaluate(`(() => {
+    window.__origFetch = window.fetch;
+    window.__lastAnalyze = null;
+    window.__aiStub = ${JSON.stringify(AI_STUB)};
+    window.fetch = function (u, o) {
+      const url = String(u);
+      if (url.indexOf('/api/link') >= 0) {
+        return Promise.resolve(new Response(JSON.stringify({
+          ok: true, platform: '1688', url: 'https://detail.1688.com/offer/123456789.html', offerId: '123456789',
+          title: '链接抓取折叠走步机 静音款', price: 268, currency: 'CNY', supplier: '链接示例厂',
+          image: 'https://example.com/a.jpg', images: ['https://example.com/a.jpg'],
+          params: { '材质': 'Q235 钢管', '承重': '100 kg' }, warnings: []
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (url.indexOf('/api/analyze') >= 0) {
+        window.__lastAnalyze = JSON.parse((o && o.body) || '{}');
+        return Promise.resolve(new Response(JSON.stringify(window.__aiStub), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return window.__origFetch.call(window, u, o);
+    };
+  })()`);
+  await evaluate("document.getElementById('af-api').value = 'http://mock.local'");
+  await evaluate("document.getElementById('af-link').value = 'https://detail.1688.com/offer/123456789.html'");
+  await evaluate("document.querySelector('[data-action=\"af-link\"]').click()");
+  check('链接抓取后调用 /api/analyze 并生成草稿', await waitFor("document.querySelectorAll('[data-action=\"af-field\"]').length >= 3 && document.querySelectorAll('[data-action=\"af-part-confirm\"]').length >= 5"));
+  check('识图请求带上了图片与页面参数', await evaluate("!!window.__lastAnalyze && window.__lastAnalyze.image === 'https://example.com/a.jpg' && window.__lastAnalyze.params['承重'] === '100 kg'"));
+  check('链接标题回填产品名称', (await evaluate("document.getElementById('af-name').value")).indexOf('链接抓取折叠走步机') >= 0);
+  check('链接主图显示', await evaluate("!!document.querySelector('.af-media img')"));
+  check('链接参数回填粘贴框', await evaluate("document.getElementById('af-paste').value.indexOf('承重: 100 kg') >= 0"));
+  check('链接参数进入规格字段', await evaluate("Array.from(document.querySelectorAll('[data-field]')).some(function (el) { return el.getAttribute('data-field') === 'spec:承重' && el.value === '100 kg'; })"));
+  check('草稿来自 AI 识图拆解而非模板', await evaluate("document.body.innerText.indexOf('BOM（AI 识图拆解）') >= 0 && document.body.innerText.indexOf('图片中部黑色环形带') >= 0 && document.body.innerText.indexOf('模型：dashscope:qwen3-vl-plus') >= 0 && document.body.innerText.indexOf('模板：') < 0"));
+  check('AI 材质建议与材料匹配展示', await evaluate("document.body.innerText.indexOf('AI 建议：PVC 聚氯乙烯') >= 0"));
+  await sleep(200);
+  await shot('41-autofill-link.png');
+  await evaluate("document.querySelector('[data-action=\"af-reset\"]').click()");
+  await waitFor("!!document.getElementById('af-name')");
+  await evaluate("document.getElementById('af-name').value = '测试折叠走步机'");
+  await evaluate("document.getElementById('af-paste').value = '测试折叠走步机\\n价格：268 元\\n供应商：测试供应商\\n材质：Q235钢管\\n承重：100kg'");
+  await evaluate("document.querySelector('[data-action=\"af-analyze\"]').click()");
+  check('名称 + 粘贴文本触发 AI 识图拆解', await waitFor("document.querySelectorAll('[data-action=\"af-field\"]').length >= 3 && document.querySelectorAll('[data-action=\"af-part-confirm\"]').length >= 5"));
+  check('草稿包含 6 个 AI 部件', (await evaluate("document.querySelectorAll('[data-action=\"af-part-confirm\"]').length")) === 6);
+  check('草稿展示 AI 警告', await evaluate("document.body.innerText.indexOf('跑板厚度看不清') >= 0"));
+  await sleep(200);
+  await shot('30-autofill.png');
+  await evaluate("document.querySelector('[data-action=\"af-confirm-all\"]').click()");
+  await sleep(300);
+  check('全部确认后生成按钮可用', await evaluate("!document.querySelector('[data-action=\"af-save\"]').disabled"));
+  await evaluate("document.querySelector('[data-action=\"af-save\"]').click()");
+  check('生成产品并进入详情', await waitFor("document.body.innerText.indexOf('测试折叠走步机') >= 0 && !!document.querySelector('.hero-media')"));
+
+  // P1：模块成本 roll-up / 拆解向导 / 竞品逐层对比
+  await evaluate("location.hash = '#/product/wp-01'");
+  await waitFor("!!document.getElementById('co-factory')");
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"function\"]').click()");
+  check('功能拆解出现模块成本 roll-up', await waitFor("document.querySelectorAll('.rollup .roll-row').length >= 4"));
+  check('roll-up 展示总成本与百分比', await evaluate("document.querySelector('.rollup').innerText.indexOf('R$') >= 0 && document.querySelector('.rollup').innerText.indexOf('%') >= 0"));
+  await sleep(200);
+  await shot('37-rollup.png');
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"wizard\"]').click()");
+  check('拆解向导四步出现', await waitFor("document.querySelectorAll('.wizard .wz-tab').length === 4"));
+  await evaluate("document.querySelector('[data-wz=\"problem\"]').value = '小户型居家快走，公寓用户'");
+  await evaluate("document.querySelector('[data-action=\"wizard-save-step\"]').click()");
+  await sleep(350);
+  check('向导保存后进入第二步', await evaluate("document.querySelectorAll('.wizard .wz-tab')[1].classList.contains('on')"));
+  await evaluate("document.querySelectorAll('.wizard .wz-tab')[0].click()");
+  await sleep(200);
+  check('向导回答已保存', await evaluate("document.querySelector('[data-wz=\"problem\"]').value.indexOf('公寓用户') >= 0"));
+  check('第一步标记完成', await evaluate("document.querySelectorAll('.wizard .wz-tab')[0].classList.contains('done')"));
+  await shot('38-wizard.png');
+  await evaluate("location.hash = '#/vs/fitness'");
+  check('竞品模块对比页渲染', await waitFor("document.querySelectorAll('.vs-module').length >= 2"));
+  check('对比模块有功能/结构/材料三层', await evaluate("document.querySelector('.vs-module').innerText.indexOf('功能层') >= 0 && document.querySelector('.vs-module').innerText.indexOf('结构层') >= 0 && document.querySelector('.vs-module').innerText.indexOf('材料工艺') >= 0"));
+  check('对比列展示成本与占比', await evaluate("document.querySelectorAll('.vs-cost').length >= 2 && document.querySelector('.vs-cost').innerText.indexOf('%') >= 0"));
+  check('对比页有产品选择器', (await evaluate("document.querySelectorAll('[data-action=\"vs-toggle\"]').length")) >= 5);
+  await sleep(200);
+  await shot('39-vs.png');
+
+  // 持久化：刷新后仍在
+  await evaluate("location.hash = '#/products'");
+  await sleep(200);
+  await send('Page.reload');
+  check('刷新后产品仍在', await waitFor("document.querySelectorAll('.side-product').length >= 14"));
+  check('localStorage 持久化方案', await evaluate("!!JSON.parse(localStorage.getItem('teardown.v1.schemeSets') || '{}')['wp-01']"));
+
+  const dims = await evaluate("JSON.stringify(window.TDCore.DIM_KEYS)");
+  check('8 维材料能力', JSON.parse(dims).length === 8);
+
+  const exc = events.filter((e) => e.startsWith('EXC:'));
+  check('无未捕获异常', exc.length === 0, exc.join(' | ').slice(0, 200));
+
+  console.log('\n' + (failures.length ? '失败 ' + failures.length + ' 项：\n- ' + failures.join('\n- ') : '全部通过：' + passed + ' 项'));
+}
+
+main().then(() => {
+  try { chrome.kill(); } catch (e) { /* ignore */ }
+  setTimeout(() => {
+    try { rmSync(profile, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    process.exit(failures.length ? 1 : 0);
+  }, 300);
+}).catch((err) => {
+  console.error('测试崩溃：', err);
+  try { chrome.kill(); } catch (e) { /* ignore */ }
+  process.exit(2);
+});

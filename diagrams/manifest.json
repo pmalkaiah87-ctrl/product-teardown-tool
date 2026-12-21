@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "generator": "tools/build-product-diagrams.mjs",
+  "products": [
+    {
+      "id": "wp-01",
+      "name": "家用折叠走步机 WP-200",
+      "file": "diagrams/wp-01.svg",
+      "modules": 6,
+      "parts": 24,
+      "materials": 18,
+      "grades": 28
+    },
+    {
+      "id": "sb-01",
+      "name": "磁控动感单车 SB-500",
+      "file": "diagrams/sb-01.svg",
+      "modules": 7,
+      "parts": 24,
+      "materials": 20,
+      "grades": 29
+    },
+    {
+      "id": "bed-2401",
+      "name": "铁架床 2401（单人）",
+      "file": "diagrams/bed-2401.svg",
+      "modules": 4,
+      "parts": 8,
+      "materials": 5,
+      "grades": 5
+    },
+    {
+      "id": "bed-2402",
+      "name": "铁架床 2402（双人）",
+      "file": "diagrams/bed-2402.svg",
+      "modules": 4,
+      "parts": 8,
+      "materials": 4,
+      "grades": 4
+    },
+    {
+      "id": "bed-2403",
+      "name": "铁架床 2403（双人）",
+      "file": "diagrams/bed-2403.svg",
+      "modules": 4,
+      "parts": 8,
+      "materials": 4,
+      "grades": 4
+    },
+    {
+      "id": "bed-2501",
+      "name": "铁架床 2501（单人）",
+      "file": "diagrams/bed-2501.svg",
+      "modules": 4,
+      "parts": 10,
+      "materials": 4,
+      "grades": 4
+    },
+    {
+      "id": "bed-2502",
+      "name": "铁架床 2502（双人）",
+      "file": "diagrams/bed-2502.svg",
+      "modules": 4,
+      "parts": 13,
+      "materials": 4,
+      "grades": 4
+    },
+    {
+      "id": "bed-2503",
+      "name": "铁架床 2503（双人）",
+      "file": "diagrams/bed-2503.svg",
+      "modules": 4,
+      "parts": 13,
+      "materials": 4,
+      "grades": 4
+    },
+    {
+      "id": "tm-1025101",
+      "name": "平板走步机 SP1025101（127V）",
+      "file": "diagrams/tm-1025101.svg",
+      "modules": 3,
+      "parts": 19,
+      "materials": 14,
+      "grades": 24
+    },
+    {
+      "id": "tm-1025102",
+      "name": "平板走步机 SP1025102（220V）",
+      "file": "diagrams/tm-1025102.svg",
+      "modules": 3,
+      "parts": 19,
+      "materials": 14,
+      "grades": 24
+    },
+    {
+      "id": "bk-1025001",
+      "name": "动感单车 SP1025001（黄黑）",
+      "file": "diagrams/bk-1025001.svg",
+      "modules": 4,
+      "parts": 30,
+      "materials": 11,
+      "grades": 20
+    },
+    {
+      "id": "ts-0125001",
+      "name": "竹节置物架 TS0125001（四层）",
+      "file": "diagrams/ts-0125001.svg",
+      "modules": 4,
+      "parts": 8,
+      "materials": 6,
+      "grades": 6
+    },
+    {
+      "id": "ts-0225001",
+      "name": "葫芦孔置物架 TS0225001（木板款）",
+      "file": "diagrams/ts-0225001.svg",
+      "modules": 4,
+      "parts": 11,
+      "materials": 8,
+      "grades": 16
+    },
+    {
+      "id": "ts-0325001",
+      "name": "葫芦孔置物架 TS0325001（铁板款）",
+      "file": "diagrams/ts-0325001.svg",
+      "modules": 4,
+      "parts": 10,
+      "materials": 8,
+      "grades": 16
+    }
+  ]
+}

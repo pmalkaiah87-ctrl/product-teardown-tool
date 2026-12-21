@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拆解台 · 产品选配工作台</title>
+  <link rel="icon" href="icon/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="icon/icon-b-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="icon/icon-b-64.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icon/icon-b-180.png">
+  <link rel="manifest" href="icon/site.webmanifest">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo"><img src="icon/icon-b-64.png" alt="拆解台"></span>
+      <div class="brand-text"><b>拆解台</b><span>产品 · 材料 · 选配</span></div>
+    </div>
+    <div class="top-actions">
+      <button class="btn ghost small" data-action="import-json">导入 JSON</button>
+      <button class="btn ghost small" data-action="export-json">导出 JSON</button>
+      <input id="file-import" type="file" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <div id="drawer" class="drawer" role="dialog" aria-modal="true" aria-label="材料详情"></div>
+  <div id="modal" class="modal" role="dialog" aria-modal="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/data.materials.js"></script>
+  <script src="js/data.standards.js"></script>
+  <script src="js/data.beds.js"></script>
+  <script src="js/data.catalog.js"></script>
+  <script src="js/data.seed.js"></script>
+  <script src="js/data.economics.js"></script>
+  <script src="js/data.images.js"></script>
+  <script src="js/importer.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/autofill.js"></script>
+<script src="js/store.js"></script>
+<script src="js/diagram.js"></script>
+<script src="js/views.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
