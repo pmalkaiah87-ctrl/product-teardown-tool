@@ -97,6 +97,14 @@ test('匹配分：高权重维度能力低会把分数拉下来', () => {
   assert.ok(s.score > a.score, `钢 ${s.score} 应高于 ABS ${a.score}`);
 });
 
+test('normalizeRequirement：需求为空时回退角色默认画像', () => {
+  const req = core.normalizeRequirement(null, '结构件');
+  assert.equal(req.strength, 5);
+  assert.equal(req.cost, 4);
+  assert.equal(req.feel, 2);
+  assert.equal(req.safety, 3);
+});
+
 test('rankMaterials：按分数降序，且档位过滤生效', () => {
   const comp = wp.components.find((c) => c.kind === 'part' && c.role === '结构件');
   const req = core.normalizeRequirement(comp.requirement, comp.role);

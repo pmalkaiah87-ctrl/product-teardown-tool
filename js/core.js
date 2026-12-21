@@ -94,7 +94,8 @@
     const base = ROLE_PROFILES[role] || ROLE_PROFILES['功能件'];
     const out = {};
     DIM_KEYS.forEach(function (k) {
-      out[k] = clamp(num(req && req[k], base[k] == null ? 3 : base[k]), 1, 5);
+      const v = req && req[k] != null ? req[k] : undefined;
+      out[k] = clamp(num(v, base[k] == null ? 3 : base[k]), 1, 5);
     });
     return out;
   }

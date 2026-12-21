@@ -29,6 +29,9 @@
     modal: null,
     importPlan: null,
     importFileName: '',
+    schemeSwap: null,
+    importSwap: null,
+    afSwap: null,
     auto: { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null },
     route: { name: 'products' },
     lastRouteKey: ''
@@ -347,19 +350,26 @@
       budget: budget,
       constraints: constraints
     });
+    ui.schemeSwap = null;
     persist();
     render();
     toast('已生成入门 / 标准 / 旗舰三档方案');
   }
 
-  function swapMaterial(componentId, tier, materialId) {
+  function swapMaterial(componentId, tier, materialId, undo) {
     const product = currentProduct();
     if (!product || !state.schemeSets[product.id]) return;
     const scheme = state.schemeSets[product.id].schemes.filter(function (s) { return s.tier === tier; })[0];
     if (!scheme) return;
+    const entry = (scheme.entries || []).filter(function (e) { return e.componentId === componentId; })[0];
+    const prevId = entry ? entry.materialId : '';
     C.swapSchemeMaterial(product, scheme, state.materials, componentId, materialId);
+    ui.schemeSwap = (!undo && prevId && materialId && prevId !== materialId) ? {
+      productId: product.id, tier: tier, componentId: componentId, fromId: prevId, toId: materialId
+    } : null;
     persist();
     render();
+    if (undo) toast('已撤销替换');
   }
 
   function safeName(name) {
@@ -494,6 +504,7 @@
       const plan = window.TDImport.planImport(matrix, state.materials, C.ROLE_PROFILES);
       plan.fileName = file.name.replace(/\.(csv|xlsx)$/i, '');
       ui.importPlan = plan;
+      ui.importSwap = null;
       ui.importFileName = file.name;
       if (location.hash !== '#/import') location.hash = '#/import';
       else render();
@@ -684,6 +695,7 @@
     });
     draft.fields = window.TD_AUTOFILL.makeFields(draft);
     a.draft = draft;
+    ui.afSwap = null;
     render();
   }
 
@@ -810,6 +822,7 @@
     state.products.push(product);
     persist();
     a.draft = null;
+    ui.afSwap = null;
     a.market = null;
     a.pasted = '';
     location.hash = '#/product/' + product.id;
@@ -819,6 +832,7 @@
   function afReset() {
     const base = afEnsure().apiBase;
     ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: base, market: null, draft: null };
+    ui.afSwap = null;
     render();
   }
 
@@ -968,7 +982,16 @@
         break;
       }
       case 'download-template': downloadTemplate(); break;
-      case 'import-reset': ui.importPlan = null; render(); break;
+      case 'import-reset': ui.importPlan = null; ui.importSwap = null; render(); break;
+      case 'undo-import-swap': {
+        const sw = ui.importSwap;
+        if (sw && ui.importPlan && ui.importPlan.rows[sw.row]) {
+          ui.importSwap = null;
+          updateImportRow(sw.row, { matchedId: sw.fromId, confidence: sw.prevConfidence, reason: sw.prevReason });
+          toast('已撤销替换');
+        }
+        break;
+      }
       case 'import-confirm-all':
         (ui.importPlan ? ui.importPlan.rows : []).forEach(function (r) {
           if (r.matchedId && !r.errors.length) r.confirmed = true;
@@ -983,6 +1006,17 @@
       case 'af-confirm-all': afConfirmAll(); break;
       case 'af-save': afSave(); break;
       case 'af-reset': afReset(); break;
+      case 'undo-af-swap': {
+        const sw = ui.afSwap;
+        const c = sw && afPart(sw.id);
+        if (c && sw) {
+          c.materialId = sw.fromId || '';
+          ui.afSwap = null;
+          render();
+          toast('已撤销替换');
+        }
+        break;
+      }
       case 'save-cost': {
         const product = getProduct(el.getAttribute('data-id'));
         if (!product) break;
@@ -1139,6 +1173,11 @@
         renderDrawer();
         break;
       case 'gen-schemes': generateSchemes(); break;
+      case 'undo-scheme-swap': {
+        const sw = ui.schemeSwap;
+        if (sw) swapMaterial(sw.componentId, sw.tier, sw.fromId, true);
+        break;
+      }
       case 'print-report': printReport(); break;
       case 'export-report': exportReport(); break;
       case 'export-csv': exportCSV(); break;
@@ -1158,6 +1197,9 @@
         ui.selectedPart = null;
         ui.expanded = {};
         ui.drawerMat = null;
+        ui.schemeSwap = null;
+        ui.importSwap = null;
+        ui.afSwap = null;
         ui.cat = 'all';
         ui.family = 'all';
         location.hash = '#/products';
@@ -1217,15 +1259,30 @@
     }
     if (action === 'af-part-material') {
       const c = afPart(el.getAttribute('data-id'));
-      if (c) { c.materialId = el.value; render(); }
+      if (c) {
+        const fromId = c.materialId || '';
+        const toId = el.value || '';
+        c.materialId = toId;
+        ui.afSwap = (fromId && toId && fromId !== toId) ? { id: c.id, fromId: fromId, toId: toId } : null;
+        render();
+      }
       return;
     }
     if (action === 'import-material') {
-      updateImportRow(Number(el.getAttribute('data-row')), {
-        matchedId: el.value,
-        confidence: el.value ? 'high' : 'none',
-        reason: el.value ? '手动选择' : '未匹配'
-      });
+      const rowIdx = Number(el.getAttribute('data-row'));
+      const row = ui.importPlan && ui.importPlan.rows[rowIdx];
+      if (row) {
+        const fromId = row.matchedId || '';
+        const toId = el.value || '';
+        ui.importSwap = (fromId && toId && fromId !== toId) ? {
+          row: rowIdx, fromId: fromId, toId: toId, prevConfidence: row.confidence, prevReason: row.reason
+        } : null;
+        updateImportRow(rowIdx, {
+          matchedId: toId,
+          confidence: toId ? 'high' : 'none',
+          reason: toId ? '手动选择' : '未匹配'
+        });
+      }
       return;
     }
     if (action === 'import-confirm') {

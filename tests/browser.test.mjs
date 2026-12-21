@@ -237,9 +237,12 @@ async function main() {
   })()`);
   await sleep(400);
   check('方案内换材料并重算', before !== (await evaluate("document.querySelector('.scheme-table tbody tr select').value")));
+  check('方案替换显示对比与撤销', await evaluate("!!document.querySelector('.scheme-compare .mc-cols') && document.querySelectorAll('.scheme-compare .mc-dims .mc-dim-row').length === 8 && !!document.querySelector('.scheme-compare .mc-score') && !!document.querySelector('.scheme-compare [data-action=\"undo-scheme-swap\"]')"));
   await sleep(300);
   await evaluate("document.getElementById('toast').classList.remove('show')");
   await shot('04-workshop.png');
+  await evaluate("document.querySelector('.scheme-compare [data-action=\"undo-scheme-swap\"]').click()");
+  check('撤销方案替换恢复原材', before === (await evaluate("document.querySelector('.scheme-table tbody tr select').value")) && await evaluate("!document.querySelector('.scheme-compare')"));
 
   // 方案对比
   await evaluate("location.hash = '#/compare/wp-01'");
@@ -277,9 +280,28 @@ async function main() {
   })()`);
   check('导入预览表出现', await waitFor("document.querySelectorAll('.import-table tbody tr').length === 2"));
   check('材料自动匹配', await evaluate("document.querySelector('.import-table').textContent.includes('Q235 冷轧钢管')"));
+  const impBefore = await evaluate("document.querySelector('.import-table tbody tr select').value");
+  await evaluate(`(() => {
+    const s = document.querySelector('.import-table tbody tr select');
+    const other = Array.from(s.options).find(o => o.value && o.value !== s.value);
+    s.value = other.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  check('导入行替换显示对比与撤销', await waitFor("!!document.querySelector('.import-compare .mc-cols') && document.querySelectorAll('.import-compare .mc-dims .mc-dim-row').length === 8 && !!document.querySelector('.import-compare [data-action=\"undo-import-swap\"]')"));
+  await evaluate("document.querySelector('.import-compare [data-action=\"undo-import-swap\"]').click()");
+  await sleep(150);
+  check('撤销导入行替换恢复原材', impBefore === (await evaluate("document.querySelector('.import-table tbody tr select').value")) && await evaluate("!document.querySelector('.import-compare')"));
+  await evaluate(`(() => {
+    const s = document.querySelector('.import-table tbody tr select');
+    const other = Array.from(s.options).find(o => o.value && o.value !== s.value);
+    s.value = other.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  check('导入行再次替换展示对比', await waitFor("!!document.querySelector('.import-compare .mc-cols')"));
   await evaluate("document.querySelector('[data-action=\"import-confirm-all\"]').click()");
   await sleep(300);
   check('全部确认后按钮可用', await evaluate("!document.querySelector('[data-action=\"import-commit\"]').disabled"));
+  await evaluate("document.getElementById('toast').classList.remove('show')");
   await shot('07-import.png');
   await evaluate("document.querySelector('[data-action=\"import-commit\"]').click()");
   check('导入后进入产品页', await waitFor("!!document.querySelector('.page-head h1') && document.querySelector('.page-head h1').textContent.includes('bom')"));
@@ -417,8 +439,19 @@ async function main() {
   check('链接参数进入规格字段', await evaluate("Array.from(document.querySelectorAll('[data-field]')).some(function (el) { return el.getAttribute('data-field') === 'spec:承重' && el.value === '100 kg'; })"));
   check('草稿来自 AI 识图拆解而非模板', await evaluate("document.body.innerText.indexOf('BOM（AI 识图拆解）') >= 0 && document.body.innerText.indexOf('图片中部黑色环形带') >= 0 && document.body.innerText.indexOf('模型：dashscope:qwen3-vl-plus') >= 0 && document.body.innerText.indexOf('模板：') < 0"));
   check('AI 材质建议与材料匹配展示', await evaluate("document.body.innerText.indexOf('AI 建议：PVC 聚氯乙烯') >= 0"));
+  const afBefore = await evaluate("document.querySelector('select[data-action=\"af-part-material\"]').value");
+  await evaluate(`(() => {
+    const s = document.querySelector('select[data-action="af-part-material"]');
+    const other = Array.from(s.options).find(o => o.value && o.value !== s.value);
+    s.value = other.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  check('AI 草稿替换显示对比与撤销', await waitFor("!!document.querySelector('.af-compare .mc-cols') && document.querySelectorAll('.af-compare .mc-dims .mc-dim-row').length === 8 && !!document.querySelector('.af-compare [data-action=\"undo-af-swap\"]')"));
   await sleep(200);
+  await evaluate("document.getElementById('toast').classList.remove('show')");
   await shot('41-autofill-link.png');
+  await evaluate("document.querySelector('.af-compare [data-action=\"undo-af-swap\"]').click()");
+  check('撤销 AI 草稿替换恢复原材', afBefore === (await evaluate("document.querySelector('select[data-action=\"af-part-material\"]').value")) && await evaluate("!document.querySelector('.af-compare')"));
   await evaluate("document.querySelector('[data-action=\"af-reset\"]').click()");
   await waitFor("!!document.getElementById('af-name')");
   await evaluate("document.getElementById('af-name').value = '测试折叠走步机'");

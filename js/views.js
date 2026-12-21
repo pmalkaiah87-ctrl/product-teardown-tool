@@ -267,24 +267,29 @@
     return '<span class="mc-cell"><span class="mc-bar"><i style="width:' + (v * 20) + '%"></i></span><span class="mc-val">' + v + '</span></span>';
   }
 
-  /* 部件抽屉中的替换对比：同一需求权重下并排展示替换前后的优缺点、匹配分与 8 维能力差 */
-  function materialCompareHTML(state, part, candidateId, reqOverride) {
-    const from = state.materials.filter(function (m) { return m.id === part.materialId; })[0];
+  /* 材料替换对比：同一需求权重下并排展示替换前后的优缺点、匹配分与 8 维能力差
+   * opts.fromId / shiftSuffix / foot / singleFoot / actions 供工坊、BOM 导入与 AI 草稿复用 */
+  function materialCompareHTML(state, part, candidateId, reqOverride, opts) {
+    const o = opts || {};
+    const fromId = o.fromId != null ? o.fromId : (part ? part.materialId : '');
+    const from = state.materials.filter(function (m) { return m.id === fromId; })[0];
     const to = state.materials.filter(function (m) { return m.id === candidateId; })[0];
-    const req = C.normalizeRequirement(reqOverride || part.requirement, part.role);
+    const req = C.normalizeRequirement(o.reqOverride || reqOverride || (part && part.requirement), part && part.role);
+    const actions = o.actions || '';
     if (!from) {
       return '<div class="mat-compare">' +
-        '<div class="mc-head"><b>替换对比</b><span class="mc-note">当前部件还没有绑定材料</span></div>' +
+        '<div class="mc-head"><b>替换对比</b><span class="mc-note">' + esc(o.emptyNote || '当前部件还没有绑定材料') + '</span></div>' +
         (to ? mcColumn(to, '候选材料', 'mc-to') : '<p class="muted small">从上方选择材料后查看匹配情况与优缺点。</p>') +
+        actions +
         '</div>';
     }
     if (!to || to.id === from.id) {
       return '<div class="mat-compare">' +
         '<div class="mc-head"><b>替换对比</b><span class="mc-note">当前：' + esc(from.name) + '</span></div>' +
         '<div class="mc-single">' + mcColumn(from, '当前材料', 'mc-from') + '</div>' +
-        '<p class="mc-foot muted small">从上方切换「材料」或点下方替代材料，可立即对比替换前后的匹配分、8 维能力与各自优缺点；点「保存」后生效。</p></div>';
+        '<p class="mc-foot muted small">' + esc(o.singleFoot || '从上方切换「材料」或点下方替代材料，可立即对比替换前后的匹配分、8 维能力与各自优缺点；点「保存」后生效。') + '</p>' + actions + '</div>';
     }
-    const cmp = C.compareMaterials(req, from, to, null);
+    const cmp = C.compareMaterials(req, from, to, o.mult || null);
     const scoreCls = cmp.delta > 0 ? 'mc-up' : cmp.delta < 0 ? 'mc-down' : 'mc-same';
     const scoreText = cmp.delta > 0 ? '+' + cmp.delta : (cmp.delta < 0 ? String(cmp.delta) : '持平');
     const ups = cmp.dims.filter(function (d) { return d.delta > 0; });
@@ -303,13 +308,13 @@
     }).join('');
     return '<div class="mat-compare">' +
       '<div class="mc-head"><b>替换对比</b><span class="mc-score">匹配分 ' + cmp.fromScore + ' → ' + cmp.toScore + ' <em class="' + scoreCls + '">' + scoreText + '</em></span></div>' +
-      '<div class="mc-shift">' + trend + '；点「保存」后替换生效。</div>' +
+      '<div class="mc-shift">' + trend + esc(o.shiftSuffix || '；点「保存」后替换生效。') + '</div>' + actions +
       '<div class="mc-cols">' + mcColumn(from, '替换前', 'mc-from') + mcColumn(to, '替换后', 'mc-to') + '</div>' +
       '<div class="mc-change"><span class="mc-up">提升：' + (ups.length ? esc(upsText) : '无') + '</span>' +
       '<span class="mc-down">变弱：' + (downs.length ? esc(downsText) : '无') + '</span></div>' +
       '<div class="mc-dim-title"><span>8 维能力对比</span><small>1-5 分 · 右侧为变化</small></div>' +
       '<div class="mc-dims">' + dimRows + '</div>' +
-      '<p class="mc-foot muted small">对比基于当前需求权重；能力分越高越能满足该维度。保存前都只是预览。</p>' +
+      '<p class="mc-foot muted small">' + esc(o.foot || '对比基于当前需求权重；能力分越高越能满足该维度。保存前都只是预览。') + '</p>' +
       '</div>';
   }
 
@@ -767,7 +772,25 @@
       return '<option value="' + s.id + '"' + (s.id === scenario ? ' selected' : '') + '>' + s.name + ' — ' + s.desc + '</option>';
     }).join('');
 
-    const result = set ? '<div class="scheme-grid">' + set.schemes.map(function (s) { return schemeCard(state, p, s, matById); }).join('') + '</div>' :
+    let swapCompare = '';
+    const sw = ui && ui.schemeSwap;
+    if (set && sw && sw.productId === p.id) {
+      const scheme = set.schemes.filter(function (s) { return s.tier === sw.tier; })[0];
+      const sp = p.components.filter(function (c) { return c.id === sw.componentId; })[0];
+      if (scheme && sp) {
+        const entry = (scheme.entries || []).filter(function (e) { return e.componentId === sw.componentId; })[0];
+        const scenario = (C.SCENARIOS || []).filter(function (s) { return s.id === scheme.scenario; })[0];
+        swapCompare = '<div class="scheme-compare panel">' + materialCompareHTML(state, sp, sw.toId, null, {
+          fromId: sw.fromId,
+          reqOverride: entry && entry.requirement,
+          mult: scenario && scenario.mult,
+          shiftSuffix: '（已生效，可撤销恢复）',
+          foot: '对比基于当前需求权重与替换后的方案状态；能力分越高越能满足该维度。',
+          actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-scheme-swap">↩ 撤销替换</button></div>'
+        }) + '</div>';
+      }
+    }
+    const result = set ? '<div class="scheme-grid">' + set.schemes.map(function (s) { return schemeCard(state, p, s, matById); }).join('') + '</div>' + swapCompare :
       '<div class="empty big"><p>还没有生成方案。选好场景、预算和约束后，点「生成三档方案」。</p></div>';
 
     return '<div class="crumbs"><a href="#/products">产品库</a><span>/</span><a href="#/product/' + p.id + '">' + esc(p.name) + '</a><span>/</span><span>选配工坊</span></div>' +
@@ -1063,6 +1086,23 @@
       '<section class="panel import-table-wrap"><table class="data-table import-table"><thead><tr>' +
       '<th>行</th><th>分组</th><th>部件</th><th>角色</th><th>数量</th><th>材料匹配</th><th>分</th><th>件重 kg</th><th>成本</th><th>置信</th><th>确认</th>' +
       '</tr></thead><tbody>' + rows + '</tbody></table></section>' +
+      (function () {
+        const sw = ui && ui.importSwap;
+        if (!sw || !plan.rows[sw.row]) return '';
+        const row = plan.rows[sw.row];
+        if (row.matchedId !== sw.toId) return '';
+        return '<div class="import-compare">' + materialCompareHTML(state, {
+          role: row.role,
+          requirement: C.ROLE_PROFILES[row.role],
+          materialId: sw.fromId
+        }, sw.toId, null, {
+          fromId: sw.fromId,
+          emptyNote: '导入行之前没有匹配材料',
+          shiftSuffix: '（已应用到导入行，可撤销恢复）',
+          foot: '对比基于该部件角色默认需求权重；确认导入前可撤销。',
+          actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-import-swap">↩ 撤销替换</button></div>'
+        }) + '</div>';
+      })() +
       '<div class="import-foot"><span class="muted small">已确认 ' + confirmed + ' / ' + plan.stats.total + '；勾选即视为「材料匹配正确、可落库」。</span>' +
       '<div class="actions"><button class="btn ghost" data-action="import-confirm-all">全部确认（有匹配的行）</button>' +
       '<button class="btn primary" data-action="import-commit"' + (canCommit ? '' : ' disabled') + '>确认导入</button></div></div>';
@@ -1312,6 +1352,19 @@
         '<div><h4>字段</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>字段</th><th>值</th><th>置信度</th><th>确认</th></tr></thead><tbody>' + fieldRows + '</tbody></table></div></div>' +
         '<div><h4>BOM（AI 识图拆解）</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>部件</th><th>模块 / 层 / 数量</th><th>角色</th><th>材料（AI 建议）</th><th>依据</th><th>置信度</th><th>确认</th></tr></thead><tbody>' + partRows + '</tbody></table></div></div>' +
         '</div>' +
+        (function () {
+          const sw = ui && ui.afSwap;
+          if (!sw) return '';
+          const c = (draft.components || []).filter(function (x) { return x.id === sw.id; })[0];
+          if (!c || c.materialId !== sw.toId) return '';
+          return '<div class="af-compare">' + materialCompareHTML(state, c, sw.toId, null, {
+            fromId: sw.fromId,
+            emptyNote: '该 AI 部件之前没有匹配材料',
+            shiftSuffix: '（已应用到 AI 草稿，可撤销恢复）',
+            foot: '对比基于该部件角色默认需求权重；确认生成产品前可撤销。',
+            actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-af-swap">↩ 撤销替换</button></div>'
+          }) + '</div>';
+        })() +
         '<div class="form-actions"><button class="btn" data-action="af-confirm-all">全部确认</button>' +
         '<button class="btn primary" data-action="af-save"' + (allOk ? '' : ' disabled') + '>生成产品</button>' +
         '<span class="muted small">未全部确认前不能生成</span></div></section>';
