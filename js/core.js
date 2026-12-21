@@ -159,6 +159,27 @@
     return { score: s.score, text: text, top: top ? top.key : '', worst: worst ? worst.key : '' };
   }
 
+  /* 替换前后对比：保留同一需求画像，给出匹配分与 8 个维度的逐项变化 */
+  function compareMaterials(requirement, fromMaterial, toMaterial, mult) {
+    const req = withMultiplier(requirement || {}, mult || {});
+    const a = scoreMaterial(requirement || {}, (fromMaterial && fromMaterial.properties) || null, mult);
+    const b = scoreMaterial(requirement || {}, (toMaterial && toMaterial.properties) || null, mult);
+    const dims = DIMS.map(function (d) {
+      const av = fromMaterial ? clamp(num(fromMaterial.properties && fromMaterial.properties[d.key], 1), 1, 5) : null;
+      const bv = toMaterial ? clamp(num(toMaterial.properties && toMaterial.properties[d.key], 1), 1, 5) : null;
+      return {
+        key: d.key,
+        label: d.label,
+        hint: d.hint || '',
+        weight: round1(req[d.key] || 1),
+        from: av,
+        to: bv,
+        delta: (av == null || bv == null) ? null : (bv - av)
+      };
+    });
+    return { fromScore: a.score, toScore: b.score, delta: b.score - a.score, dims: dims };
+  }
+
   /* 约束对需求画像的加权影响（只作用于匹配角色） */
   function withConstraintEffects(req, constraints, activeIds, part) {
     const out = {};
@@ -1072,6 +1093,7 @@
     dimLabel: dimLabel,
     normalizeRequirement: normalizeRequirement,
     scoreMaterial: scoreMaterial,
+    compareMaterials: compareMaterials,
     rankMaterials: rankMaterials,
     describe: describe,
     buildScheme: buildScheme,

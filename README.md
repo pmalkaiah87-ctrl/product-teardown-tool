@@ -262,19 +262,19 @@ product-teardown-tool/
 │  ├─ build-material-standards.mjs      校验源数据并生成 js/data.standards.js
 │  └─ build-product-diagrams.mjs        校验拆解图并生成 diagrams/<产品id>.svg 与 manifest.json
 ├─ tests/
-│  ├─ core.test.mjs        算法与导入单测（node --test，29 项）
+│  ├─ core.test.mjs        算法与导入单测（node --test，30 项）
 │  ├─ standards.test.mjs   牌号数据校验与生成一致性测试（9 项）
 │  ├─ link.test.mjs        链接抓取与解析单测（5 项）
 │  ├─ server.test.mjs      后端接口测试（2 项）
 │  ├─ diagram.test.mjs     拆解图数据/静态产物测试（5 项）
-│  └─ browser.test.mjs     Chrome headless 冒烟测试（109 项真实点击）
+│  └─ browser.test.mjs     Chrome headless 冒烟测试（118 项真实点击）
 └─ shots/                  截图（README 用）
 ```
 
 ## 测试
 
 ```bash
-# 算法与导入单测：29 项（评分、三档、硬约束、材料族、成本毛利、平台费率分档、人民币汇总、到仓成本兜底、实时汇率、成本区间、功能/工艺/检查表、模块 roll-up、竞品模块对比、CSV/XLSX 解析与匹配、识图补全、报告）
+# 算法与导入单测：30 项（评分、替换前后对比、三档、硬约束、材料族、成本毛利、平台费率分档、人民币汇总、到仓成本兜底、实时汇率、成本区间、功能/工艺/检查表、模块 roll-up、竞品模块对比、CSV/XLSX 解析与匹配、识图补全、报告）
 node --test tests/core.test.mjs
 
 # 材料牌号数据：9 项（源数据校验、生成物一致性、材料 id 挂载、标准链接、金属/塑料/压铸合金映射、50 材料全覆盖与新增提醒）
@@ -289,7 +289,7 @@ node --test tests/link.test.mjs
 # 拆解图：5 项（全产品覆盖、分层/标注、数据变更同步、静态 SVG 与 manifest、导出）
 node --test tests/diagram.test.mjs
 
-# 浏览器冒烟：113 项（渲染、侧边栏布局与收起、品类页、点选、改材料、生成方案、方案对比、BOM 导入、材料图鉴、产品模型、图片、渠道毛利、平台费率分档、到仓成本兜底与币种、实时汇率面板、识图补全（通义千问 VL 拆解桩）、链接抓取、拆解图（按配件结构卡/分层/标注/切换模块/点击看牌号）、结构/功能/工艺/检查表/向导六视角、模块 roll-up、竞品逐层对比、PP/ABS/PA6/PC-ABS/PVC/TPU/刨花板/MDF/电机铜线/瓦楞纸箱/干电池牌号抽屉、localStorage 持久化）
+# 浏览器冒烟：118 项（渲染、侧边栏布局与收起、品类页、点选、改材料与替换对比（前后优缺点/匹配分/8 维差异）、生成方案、方案对比、BOM 导入、材料图鉴、产品模型、图片、渠道毛利、平台费率分档、到仓成本兜底与币种、实时汇率面板、识图补全（通义千问 VL 拆解桩）、链接抓取、拆解图（按配件结构卡/分层/标注/切换模块/点击看牌号）、结构/功能/工艺/检查表/向导六视角、模块 roll-up、竞品逐层对比、PP/ABS/PA6/PC-ABS/PVC/TPU/刨花板/MDF/电机铜线/瓦楞纸箱/干电池牌号抽屉、localStorage 持久化）
 node tests/browser.test.mjs
 ```
 
@@ -358,6 +358,11 @@ python -m http.server 8765 --bind 0.0.0.0
 版本号格式为 `v主版本.次版本.修订号`。**后续每次应用改动完成后，都需要先推送源码到本仓库，再按下方约定同步发布到 GitHub Pages，并更新本节的版本说明与部署记录。**
 
 ### 当前版本
+
+**v1.1.0（2026-12-21）**
+
+- 新增材料替换前后对比：在部件抽屉切换「材料」或点击「替代材料」时，实时并排展示替换前后的材料名称、成本档、重量感、各自优点与风险、匹配分变化、8 维能力差异、提升/变弱项及综合结论；点击「保存」后生效。
+- 核心新增 `compareMaterials(requirement, fromMaterial, toMaterial, mult)` 纯函数，统一输出替换前后匹配分与逐维差值。
 
 **v1.0.0（2026-12-21）**
 

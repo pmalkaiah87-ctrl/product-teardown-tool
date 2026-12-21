@@ -107,6 +107,25 @@ test('rankMaterials：按分数降序，且档位过滤生效', () => {
   assert.ok(entryOnly.every((r) => r.material.costTier <= 1));
 });
 
+test('compareMaterials：同需求画像下给出替换前后匹配分与 8 维能力差', () => {
+  const req = core.normalizeRequirement({ strength: 5, cost: 4, light: 4 }, '结构件');
+  const a = materials.find((m) => m.id === 'steel-q235');
+  const b = materials.find((m) => m.id === 'al-6063');
+  const cmp = core.compareMaterials(req, a, b, null);
+  assert.equal(cmp.fromScore, core.scoreMaterial(req, a.properties, null).score);
+  assert.equal(cmp.toScore, core.scoreMaterial(req, b.properties, null).score);
+  assert.equal(cmp.delta, cmp.toScore - cmp.fromScore);
+  assert.equal(cmp.dims.length, 8);
+  cmp.dims.forEach((d) => {
+    assert.equal(d.from, core.scoreMaterial(req, a.properties, null).breakdown.find((x) => x.key === d.key).cap);
+    assert.equal(d.to, core.scoreMaterial(req, b.properties, null).breakdown.find((x) => x.key === d.key).cap);
+    assert.equal(d.delta, d.to - d.from);
+    assert.ok(d.weight >= 1);
+  });
+  assert.ok(cmp.dims.find((d) => d.key === 'light').delta > 0, '铝件更轻，轻量能力应提升');
+  assert.ok(cmp.dims.find((d) => d.key === 'strength').delta < 0, '铝件强度能力应更低');
+});
+
 test('describe：返回 0-100 分并带可解释文字', () => {
   const comp = wp.components.find((c) => c.kind === 'part');
   const mat = byId.get(comp.materialId);

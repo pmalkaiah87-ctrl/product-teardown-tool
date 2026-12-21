@@ -232,7 +232,8 @@
       '<label class="field"><span>材料</span><div class="mat-pick"><select id="edit-part-material">' + materialOptions(cand, part.materialId) + '</select><span class="mat-swatch-preview">' + (mat && window.TDModel ? window.TDModel.swatchSVG(mat, 28) : '') + '</span></div></label>' +
       '<div id="live-score" class="live-score ' + scoreClass(score) + '"><b>' + (score == null ? '—' : score) + '</b><span>' + (desc ? esc(desc.text) : '未绑定材料，先选一个看匹配度') + '</span></div>' +
       '<div class="field" style="margin-top:6px"><span class="lbl">需求权重（1-5，决定材料排序）</span>' + sliders + '</div>' +
-      '<div class="field" style="margin-top:6px"><span class="lbl">替代材料（按当前需求排序）</span><div class="alts">' + altBtns + '</div></div>' +
+      '<div class="field" style="margin-top:6px"><span class="lbl">替代材料（按当前需求排序）</span><div class="alts">' + altBtns + '</div>' +
+      '<div id="mat-compare" aria-live="polite">' + materialCompareHTML(state, part, part.materialId) + '</div></div>' +
       '<div class="field" style="margin-top:6px"><span class="lbl">工艺链（下料 → 成型 → 连接 → 表面 → 装配 → 检验）</span>' +
       '<div id="proc-rows" class="proc-rows">' + (procRows || '<p class="muted small">还没有工艺步骤</p>') + '</div>' +
       '<button type="button" class="btn small ghost" data-action="step-add">+ 添加工艺步骤</button></div>' +
@@ -242,6 +243,74 @@
       '<button type="button" class="btn" data-action="add-child" data-id="' + part.id + '">+ 子配件</button>' +
       '<button type="button" class="btn danger ghost" data-action="delete-part" data-id="' + part.id + '">删除</button>' +
       '</div></form>';
+  }
+
+  function mcBullets(items, cls) {
+    if (!items || !items.length) return '<p class="muted small">—</p>';
+    return '<ul class="' + cls + '">' + items.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+  }
+
+  function mcColumn(m, tag, cls) {
+    const cost = C.COST_TIER_LABEL[m.costTier] || '—';
+    return '<div class="mc-col ' + cls + '">' +
+      '<div class="mc-col-head"><span class="mc-tag">' + esc(tag) + '</span>' +
+      (window.TDModel ? window.TDModel.swatchSVG(m, 20) : '') +
+      '<b>' + esc(m.name) + '</b></div>' +
+      '<div class="mc-meta"><span>成本档 ' + esc(cost) + '</span><span>重量感 ' + esc(m.weightFeel || '—') + '</span></div>' +
+      '<div class="mc-list-title">优点</div>' + mcBullets(m.pros, 'mc-points pro') +
+      '<div class="mc-list-title">风险</div>' + mcBullets(m.cons, 'mc-points con') +
+      '</div>';
+  }
+
+  function mcBarCell(v) {
+    if (v == null) return '<span class="mc-cell"><span class="mc-bar"></span><span class="mc-val">—</span></span>';
+    return '<span class="mc-cell"><span class="mc-bar"><i style="width:' + (v * 20) + '%"></i></span><span class="mc-val">' + v + '</span></span>';
+  }
+
+  /* 部件抽屉中的替换对比：同一需求权重下并排展示替换前后的优缺点、匹配分与 8 维能力差 */
+  function materialCompareHTML(state, part, candidateId, reqOverride) {
+    const from = state.materials.filter(function (m) { return m.id === part.materialId; })[0];
+    const to = state.materials.filter(function (m) { return m.id === candidateId; })[0];
+    const req = C.normalizeRequirement(reqOverride || part.requirement, part.role);
+    if (!from) {
+      return '<div class="mat-compare">' +
+        '<div class="mc-head"><b>替换对比</b><span class="mc-note">当前部件还没有绑定材料</span></div>' +
+        (to ? mcColumn(to, '候选材料', 'mc-to') : '<p class="muted small">从上方选择材料后查看匹配情况与优缺点。</p>') +
+        '</div>';
+    }
+    if (!to || to.id === from.id) {
+      return '<div class="mat-compare">' +
+        '<div class="mc-head"><b>替换对比</b><span class="mc-note">当前：' + esc(from.name) + '</span></div>' +
+        '<div class="mc-single">' + mcColumn(from, '当前材料', 'mc-from') + '</div>' +
+        '<p class="mc-foot muted small">从上方切换「材料」或点下方替代材料，可立即对比替换前后的匹配分、8 维能力与各自优缺点；点「保存」后生效。</p></div>';
+    }
+    const cmp = C.compareMaterials(req, from, to, null);
+    const scoreCls = cmp.delta > 0 ? 'mc-up' : cmp.delta < 0 ? 'mc-down' : 'mc-same';
+    const scoreText = cmp.delta > 0 ? '+' + cmp.delta : (cmp.delta < 0 ? String(cmp.delta) : '持平');
+    const ups = cmp.dims.filter(function (d) { return d.delta > 0; });
+    const downs = cmp.dims.filter(function (d) { return d.delta < 0; });
+    const upsText = ups.map(function (d) { return d.label + ' +' + d.delta; }).join('、');
+    const downsText = downs.map(function (d) { return d.label + ' ' + d.delta; }).join('、');
+    const trend = cmp.delta > 0 ? '按当前需求权重，替换后综合匹配分提升'
+      : (cmp.delta < 0 ? '按当前需求权重，替换后综合匹配分下降' : '按当前需求权重，替换后综合匹配分持平');
+    const dimRows = cmp.dims.map(function (d) {
+      const dCls = d.delta > 0 ? 'mc-up' : d.delta < 0 ? 'mc-down' : 'mc-same';
+      const dTxt = d.delta > 0 ? '+' + d.delta : (d.delta < 0 ? String(d.delta) : '—');
+      return '<div class="mc-dim-row">' +
+        '<span class="mc-dim-label" title="' + esc(d.hint) + '">' + esc(d.label) + '<small>权重 ' + d.weight + '</small></span>' +
+        mcBarCell(d.from) + mcBarCell(d.to) +
+        '<span class="mc-delta ' + dCls + '">' + dTxt + '</span></div>';
+    }).join('');
+    return '<div class="mat-compare">' +
+      '<div class="mc-head"><b>替换对比</b><span class="mc-score">匹配分 ' + cmp.fromScore + ' → ' + cmp.toScore + ' <em class="' + scoreCls + '">' + scoreText + '</em></span></div>' +
+      '<div class="mc-shift">' + trend + '；点「保存」后替换生效。</div>' +
+      '<div class="mc-cols">' + mcColumn(from, '替换前', 'mc-from') + mcColumn(to, '替换后', 'mc-to') + '</div>' +
+      '<div class="mc-change"><span class="mc-up">提升：' + (ups.length ? esc(upsText) : '无') + '</span>' +
+      '<span class="mc-down">变弱：' + (downs.length ? esc(downsText) : '无') + '</span></div>' +
+      '<div class="mc-dim-title"><span>8 维能力对比</span><small>1-5 分 · 右侧为变化</small></div>' +
+      '<div class="mc-dims">' + dimRows + '</div>' +
+      '<p class="mc-foot muted small">对比基于当前需求权重；能力分越高越能满足该维度。保存前都只是预览。</p>' +
+      '</div>';
   }
 
   function procRowHTML(step, method, note) {
@@ -1271,6 +1340,7 @@
     functionModal: functionModal,
     procRowHTML: procRowHTML,
     materialOptions: materialOptions,
-    scoreClass: scoreClass
+    scoreClass: scoreClass,
+    materialCompareHTML: materialCompareHTML
   };
 })(window);

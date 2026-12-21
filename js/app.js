@@ -181,6 +181,12 @@
     const mat = sel ? state.materials.filter(function (m) { return m.id === sel.value; })[0] : null;
     const req = {};
     document.querySelectorAll('[data-req]').forEach(function (inp) { req[inp.getAttribute('data-req')] = Number(inp.value); });
+    const compareHost = document.getElementById('mat-compare');
+    const product = currentProduct();
+    const part = product && product.components.filter(function (c) { return c.id === ui.selectedPart; })[0];
+    if (compareHost && part && V.materialCompareHTML) {
+      compareHost.innerHTML = V.materialCompareHTML(state, part, sel ? sel.value : '', req);
+    }
     if (!mat) {
       scoreEl.className = 'live-score na';
       scoreEl.innerHTML = '<b>—</b><span>未绑定材料，先选一个看匹配度</span>';

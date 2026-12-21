@@ -75,6 +75,11 @@ async function shot(name) {
   writeFileSync(join(SHOTS, name), Buffer.from(r.data, 'base64'));
   console.log('  · 截图 ' + name);
 }
+async function shotViewport(name) {
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(SHOTS, name), Buffer.from(r.data, 'base64'));
+  console.log('  · 截图 ' + name);
+}
 
 const base = pathToFileURL(join(ROOT, 'index.html')).href;
 
@@ -135,9 +140,17 @@ async function main() {
   const afterMat = await evaluate("document.getElementById('edit-part-material').value");
   check('点替代材料后选材切换', afterMat !== beforeMat, beforeMat + ' -> ' + afterMat);
   check('匹配分已重算', /^\d+$/.test(await evaluate("document.getElementById('live-score').querySelector('b').textContent")));
+  check('替换对比面板出现', await waitFor("!!document.querySelector('#mat-compare .mat-compare .mc-cols')"));
+  check('替换前后并排展示各自优缺点', await evaluate("document.querySelectorAll('#mat-compare .mc-col').length === 2 && document.querySelectorAll('#mat-compare .mc-col.mc-from .mc-points').length >= 2 && document.querySelectorAll('#mat-compare .mc-col.mc-to .mc-points').length >= 2 && document.querySelector('#mat-compare').innerText.indexOf('替换前') >= 0 && document.querySelector('#mat-compare').innerText.indexOf('替换后') >= 0"));
+  check('替换对比展示 8 维能力差', await evaluate("document.querySelectorAll('#mat-compare .mc-dims .mc-dim-row').length === 8 && document.querySelectorAll('#mat-compare .mc-delta').length === 8"));
+  check('替换对比显示匹配分变化与结论', await evaluate("document.querySelector('#mat-compare .mc-score').innerText.indexOf('匹配分') >= 0 && document.querySelector('#mat-compare .mc-change').innerText.indexOf('提升') >= 0 && document.querySelector('#mat-compare .mc-change').innerText.indexOf('变弱') >= 0"));
+  await evaluate("document.getElementById('mat-compare').scrollIntoView({ block: 'center' })");
+  await sleep(120);
+  await shotViewport('11-replace-compare.png');
   await evaluate("document.querySelector('[data-action=\"save-part\"]').click()");
   await sleep(400);
   check('保存后出现 toast', await evaluate("document.getElementById('toast').classList.contains('show')"));
+  check('保存后替换对比回到当前材料', await waitFor("!!document.querySelector('#mat-compare .mc-single') && document.querySelector('#mat-compare').innerText.indexOf('当前材料') >= 0"));
 
   // 目录产品：平板走步机详情
   await evaluate("location.hash = '#/product/tm-1025101'");
