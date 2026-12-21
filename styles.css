@@ -531,6 +531,8 @@ input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 .scheme-compare, .import-compare, .af-compare { margin-top: 12px; max-width: 900px; }
 .scheme-compare .mat-compare, .import-compare .mat-compare, .af-compare .mat-compare { margin-top: 0; }
 .af-compare { margin-top: 14px; }
+.modal-card #np-compare { margin-top: 10px; }
+.modal-card #np-compare .mat-compare { margin-top: 0; }
 
 /* ---------- 材料库 ---------- */
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }

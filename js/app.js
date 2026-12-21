@@ -32,6 +32,8 @@
     schemeSwap: null,
     importSwap: null,
     afSwap: null,
+    npSwap: null,
+    npLastMaterial: '',
     auto: { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null },
     route: { name: 'products' },
     lastRouteKey: ''
@@ -159,8 +161,10 @@
   function openPartModal(parentId) {
     const product = currentProduct();
     const parent = product && parentId ? product.components.filter(function (c) { return c.id === parentId; })[0] : null;
+    ui.npSwap = null;
+    ui.npLastMaterial = '';
     ui.modal = { kind: 'part', parentId: parentId || '' };
-    modalEl.innerHTML = '<div class="modal-card">' + V.partModal(state, parent) + '</div>';
+    modalEl.innerHTML = '<div class="modal-card">' + V.partModal(state, parent, ui) + '</div>';
     modalEl.classList.add('open');
   }
 
@@ -172,6 +176,8 @@
 
   function closeModal() {
     ui.modal = null;
+    ui.npSwap = null;
+    ui.npLastMaterial = '';
     modalEl.classList.remove('open');
     modalEl.innerHTML = '';
   }
@@ -202,6 +208,36 @@
     document.querySelectorAll('.alt').forEach(function (b) {
       b.classList.toggle('on', b.getAttribute('data-mat') === sel.value);
     });
+  }
+
+  /* 新增子配件弹窗：初始材料选择 / 切换时的材料预览与替换对比 */
+  function refreshNewPartPreview() {
+    const host = document.getElementById('np-compare');
+    const roleSel = document.getElementById('np-role');
+    const matSel = document.getElementById('np-material');
+    if (!host || !roleSel || !matSel) return;
+    const role = roleSel.value || '功能件';
+    const req = C.ROLE_PROFILES[role] || C.ROLE_PROFILES['功能件'];
+    const sw = ui.npSwap || { fromId: ui.npLastMaterial || '', toId: matSel.value || '' };
+    const fromId = sw.fromId || '';
+    const toId = sw.toId || '';
+    const changed = toId !== fromId;
+    const opts = {
+      title: '材料预览',
+      fromId: fromId,
+      emptyNote: '尚未选择初始材料',
+      shiftSuffix: '（尚未添加，可撤销恢复原选择）',
+      singleFoot: '选择另一种材料可对比替换差异；添加后可在部件详情里继续替换对比。'
+    };
+    if (changed) {
+      opts.actions = '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-np-swap">↩ ' +
+        (fromId ? '撤销替换' : '撤销选择') + '</button></div>';
+    }
+    host.innerHTML = V.materialCompareHTML(state, {
+      role: role,
+      requirement: req,
+      materialId: fromId
+    }, toId, null, opts);
   }
 
   function savePart() {
@@ -1013,7 +1049,20 @@
           c.materialId = sw.fromId || '';
           ui.afSwap = null;
           render();
-          toast('已撤销替换');
+          toast(sw.fromId ? '已撤销替换' : '已撤销选择');
+        }
+        break;
+      }
+      case 'undo-np-swap': {
+        const sw = ui.npSwap;
+        const sel = document.getElementById('np-material');
+        if (sel && sw) {
+          const back = sw.fromId || '';
+          sel.value = back;
+          ui.npLastMaterial = back;
+          ui.npSwap = null;
+          refreshNewPartPreview();
+          toast(back ? '已撤销替换' : '已撤销选择');
         }
         break;
       }
@@ -1231,6 +1280,14 @@
         if (label) label.textContent = e.target.value;
       }
       if (e.target.id === 'edit-part-material') refreshPartPreview();
+      if (e.target.id === 'np-role') refreshNewPartPreview();
+      if (e.target.id === 'np-material') {
+        const prev = ui.npLastMaterial || '';
+        const to = e.target.value || '';
+        ui.npSwap = prev !== to ? { fromId: prev, toId: to } : null;
+        ui.npLastMaterial = to;
+        refreshNewPartPreview();
+      }
       const field = e.target.getAttribute && e.target.getAttribute('data-field');
       if (field === 'platform') {
         const idx = e.target.getAttribute('data-ch');
@@ -1263,7 +1320,7 @@
         const fromId = c.materialId || '';
         const toId = el.value || '';
         c.materialId = toId;
-        ui.afSwap = (fromId && toId && fromId !== toId) ? { id: c.id, fromId: fromId, toId: toId } : null;
+        ui.afSwap = (fromId !== toId) ? { id: c.id, fromId: fromId, toId: toId } : null;
         render();
       }
       return;
@@ -1274,7 +1331,7 @@
       if (row) {
         const fromId = row.matchedId || '';
         const toId = el.value || '';
-        ui.importSwap = (fromId && toId && fromId !== toId) ? {
+        ui.importSwap = (fromId !== toId) ? {
           row: rowIdx, fromId: fromId, toId: toId, prevConfidence: row.confidence, prevReason: row.reason
         } : null;
         updateImportRow(rowIdx, {

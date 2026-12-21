@@ -268,9 +268,10 @@
   }
 
   /* 材料替换对比：同一需求权重下并排展示替换前后的优缺点、匹配分与 8 维能力差
-   * opts.fromId / shiftSuffix / foot / singleFoot / actions 供工坊、BOM 导入与 AI 草稿复用 */
+   * opts.title / fromId / shiftSuffix / foot / singleFoot / actions 供工坊、BOM 导入、AI 草稿与新增部件复用 */
   function materialCompareHTML(state, part, candidateId, reqOverride, opts) {
     const o = opts || {};
+    const title = o.title || '替换对比';
     const fromId = o.fromId != null ? o.fromId : (part ? part.materialId : '');
     const from = state.materials.filter(function (m) { return m.id === fromId; })[0];
     const to = state.materials.filter(function (m) { return m.id === candidateId; })[0];
@@ -278,14 +279,14 @@
     const actions = o.actions || '';
     if (!from) {
       return '<div class="mat-compare">' +
-        '<div class="mc-head"><b>替换对比</b><span class="mc-note">' + esc(o.emptyNote || '当前部件还没有绑定材料') + '</span></div>' +
+        '<div class="mc-head"><b>' + esc(title) + '</b><span class="mc-note">' + esc(o.emptyNote || '当前部件还没有绑定材料') + '</span></div>' +
         (to ? mcColumn(to, '候选材料', 'mc-to') : '<p class="muted small">从上方选择材料后查看匹配情况与优缺点。</p>') +
         actions +
         '</div>';
     }
     if (!to || to.id === from.id) {
       return '<div class="mat-compare">' +
-        '<div class="mc-head"><b>替换对比</b><span class="mc-note">当前：' + esc(from.name) + '</span></div>' +
+        '<div class="mc-head"><b>' + esc(title) + '</b><span class="mc-note">当前：' + esc(from.name) + '</span></div>' +
         '<div class="mc-single">' + mcColumn(from, '当前材料', 'mc-from') + '</div>' +
         '<p class="mc-foot muted small">' + esc(o.singleFoot || '从上方切换「材料」或点下方替代材料，可立即对比替换前后的匹配分、8 维能力与各自优缺点；点「保存」后生效。') + '</p>' + actions + '</div>';
     }
@@ -307,7 +308,7 @@
         '<span class="mc-delta ' + dCls + '">' + dTxt + '</span></div>';
     }).join('');
     return '<div class="mat-compare">' +
-      '<div class="mc-head"><b>替换对比</b><span class="mc-score">匹配分 ' + cmp.fromScore + ' → ' + cmp.toScore + ' <em class="' + scoreCls + '">' + scoreText + '</em></span></div>' +
+      '<div class="mc-head"><b>' + esc(title) + '</b><span class="mc-score">匹配分 ' + cmp.fromScore + ' → ' + cmp.toScore + ' <em class="' + scoreCls + '">' + scoreText + '</em></span></div>' +
       '<div class="mc-shift">' + trend + esc(o.shiftSuffix || '；点「保存」后替换生效。') + '</div>' + actions +
       '<div class="mc-cols">' + mcColumn(from, '替换前', 'mc-from') + mcColumn(to, '替换后', 'mc-to') + '</div>' +
       '<div class="mc-change"><span class="mc-up">提升：' + (ups.length ? esc(upsText) : '无') + '</span>' +
@@ -940,10 +941,12 @@
       '<button type="button" class="btn" data-action="close-modal">取消</button></div></form>';
   }
 
-  function partModal(state, parent) {
+  function partModal(state, parent, ui) {
     const roleOpts = root.TD_SEED.roles.map(function (r) {
       return '<option value="' + r + '">' + r + '</option>';
     }).join('');
+    const defaultRole = root.TD_SEED.roles[0] || '结构件';
+    const npScaffold = { role: defaultRole, requirement: C.ROLE_PROFILES[defaultRole], materialId: '' };
     return '<div class="modal-head"><h2>新增子配件</h2><button class="icon-btn" data-action="close-modal">✕</button></div>' +
       '<form class="form" data-form="part-new">' +
       '<p class="muted small">加到：' + esc(parent ? parent.name : '顶层') + '</p>' +
@@ -953,6 +956,12 @@
       '<label class="field"><span>重要度</span><select id="np-imp">' +
       '<option value="1">1 · 边缘</option><option value="2">2 · 次要</option><option value="3" selected>3 · 一般</option><option value="4">4 · 重要</option><option value="5">5 · 核心</option></select></label>' +
       '<label class="field"><span>初始材料（可稍后改）</span><select id="np-material"><option value="">暂不绑定</option>' + materialOptions(state.materials, '') + '</select></label>' +
+      '<div id="np-compare" aria-live="polite">' + materialCompareHTML(state, npScaffold, '', null, {
+        title: '材料预览',
+        fromId: '',
+        emptyNote: '选择初始材料后显示优缺点与 8 维能力',
+        singleFoot: '选择另一种材料可对比替换差异；添加后可在部件详情里继续替换对比。'
+      }) + '</div>' +
       '<div class="form-actions"><button type="button" class="btn primary" data-action="save-new-part" data-parent="' + esc(parent ? parent.id : '') + '">添加</button>' +
       '<button type="button" class="btn" data-action="close-modal">取消</button></div></form>';
   }
@@ -1100,7 +1109,10 @@
           emptyNote: '导入行之前没有匹配材料',
           shiftSuffix: '（已应用到导入行，可撤销恢复）',
           foot: '对比基于该部件角色默认需求权重；确认导入前可撤销。',
-          actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-import-swap">↩ 撤销替换</button></div>'
+          singleFoot: sw.toId
+            ? '导入行当前材料未变化；重新选择材料即可对比，或点「撤销替换」恢复上次匹配。'
+            : '导入行的材料匹配已清空；点「撤销替换」可恢复原匹配。',
+          actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-import-swap">↩ ' + (sw.fromId ? '撤销替换' : '撤销选择') + '</button></div>'
         }) + '</div>';
       })() +
       '<div class="import-foot"><span class="muted small">已确认 ' + confirmed + ' / ' + plan.stats.total + '；勾选即视为「材料匹配正确、可落库」。</span>' +
@@ -1362,7 +1374,7 @@
             emptyNote: '该 AI 部件之前没有匹配材料',
             shiftSuffix: '（已应用到 AI 草稿，可撤销恢复）',
             foot: '对比基于该部件角色默认需求权重；确认生成产品前可撤销。',
-            actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-af-swap">↩ 撤销替换</button></div>'
+            actions: '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-af-swap">↩ ' + (sw.fromId ? '撤销替换' : '撤销选择') + '</button></div>'
           }) + '</div>';
         })() +
         '<div class="form-actions"><button class="btn" data-action="af-confirm-all">全部确认</button>' +

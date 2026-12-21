@@ -152,6 +152,31 @@ async function main() {
   check('保存后出现 toast', await evaluate("document.getElementById('toast').classList.contains('show')"));
   check('保存后替换对比回到当前材料', await waitFor("!!document.querySelector('#mat-compare .mc-single') && document.querySelector('#mat-compare').innerText.indexOf('当前材料') >= 0"));
 
+  // 新增部件弹窗：初始选材预览、换材对比与撤销
+  await evaluate("document.querySelector('[data-action=\"add-part\"]').click()");
+  check('新增部件弹窗打开', await waitFor("!!document.getElementById('np-material') && !!document.getElementById('np-compare')"));
+  await evaluate(`(() => {
+    const s = document.getElementById('np-material');
+    const opt = Array.from(s.options).find(o => o.value);
+    s.value = opt.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  check('首次选材展示候选材料与撤销选择', await waitFor("!!document.querySelector('#np-compare .mc-col.mc-to') && !!document.querySelector('#np-compare [data-action=\"undo-np-swap\"]')"));
+  const npFirstMat = await evaluate("document.getElementById('np-material').value");
+  await evaluate(`(() => {
+    const s = document.getElementById('np-material');
+    const opt = Array.from(s.options).find(o => o.value && o.value !== s.value);
+    s.value = opt.value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  check('新增部件换材展示 8 维替换对比', await waitFor("document.querySelectorAll('#np-compare .mc-cols .mc-col').length === 2 && document.querySelectorAll('#np-compare .mc-dims .mc-dim-row').length === 8 && !!document.querySelector('#np-compare .mc-score')"));
+  await shotViewport('12-newpart-compare.png');
+  await evaluate("document.querySelector('#np-compare [data-action=\"undo-np-swap\"]').click()");
+  await sleep(150);
+  check('撤销新增部件换材恢复原选', (await evaluate("document.getElementById('np-material').value")) === npFirstMat && await evaluate("!!document.querySelector('#np-compare .mc-single')"));
+  await evaluate("document.querySelector('[data-action=\"close-modal\"]').click()");
+  check('新增部件弹窗关闭', await waitFor("!document.getElementById('modal').classList.contains('open')"));
+
   // 目录产品：平板走步机详情
   await evaluate("location.hash = '#/product/tm-1025101'");
   check('走步机产品页渲染', await waitFor("document.querySelectorAll('.tree-row.part').length >= 18"));
@@ -298,6 +323,16 @@ async function main() {
     s.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
   check('导入行再次替换展示对比', await waitFor("!!document.querySelector('.import-compare .mc-cols')"));
+  const impSecond = await evaluate("document.querySelector('.import-table tbody tr select').value");
+  await evaluate(`(() => {
+    const s = document.querySelector('.import-table tbody tr select');
+    s.value = '';
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  check('导入行清空材料仍展示当前材料与撤销', await waitFor("!!document.querySelector('.import-compare .mc-single') && document.querySelector('.import-compare').innerText.indexOf('已清空') >= 0 && !!document.querySelector('.import-compare [data-action=\"undo-import-swap\"]')"));
+  await evaluate("document.querySelector('.import-compare [data-action=\"undo-import-swap\"]').click()");
+  await sleep(150);
+  check('撤销清空导入行恢复材料', (await evaluate("document.querySelector('.import-table tbody tr select').value")) === impSecond && await evaluate("!document.querySelector('.import-compare')"));
   await evaluate("document.querySelector('[data-action=\"import-confirm-all\"]').click()");
   await sleep(300);
   check('全部确认后按钮可用', await evaluate("!document.querySelector('[data-action=\"import-commit\"]').disabled"));
