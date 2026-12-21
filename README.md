@@ -4,8 +4,16 @@
 
 当前内置 14 款巴西市场产品：**WP-200 走步机**、**SB-500 动感单车**（示例 BOM），**6 款铁架床 2401 / 2402 / 2403 / 2501 / 2502 / 2503**（单人 / 双人，BOM 来自实测 SKU 表），以及真实 SKU 的 **平板走步机 SP1025101（127V）/ SP1025102（220V）**、**动感单车 SP1025001**、**竹节置物架 TS0125001**、**葫芦孔置物架 TS0225001（木板）/ TS0325001（铁板）**（BOM 来自配件 SKU 表，包装尺寸与整箱重量来自实测/目录册）。
 
+## 仓库与在线地址
+
+- 源码仓库（本仓库）：<https://github.com/pmalkaiah87-ctrl/product-teardown-tool>
+- 在线站点（GitHub Pages）：<https://pmalkaiah87-ctrl.github.io/>
+- 自动补全后端（Render）：<https://teardown-api-0q60.onrender.com>
+- 后端仓库：<https://github.com/pmalkaiah87-ctrl/teardown-api>
+
 ## 快速开始
 
+0. 获取源码：`git clone https://github.com/pmalkaiah87-ctrl/product-teardown-tool.git`，然后进入 `product-teardown-tool` 目录。
 1. 双击 `index.html`，用 Chrome / Edge 打开（无需服务器、无需联网、无需安装）。
 2. 或者访问本机已启动的服务：**http://127.0.0.1:8765/**（系统可用 `python -m http.server 8765` 重新启动，见「部署与访问」）。
 3. 数据自动存在浏览器本地（`localStorage`）；换电脑或清缓存前，用右上角「导出 JSON」备份。
@@ -288,6 +296,33 @@ node tests/browser.test.mjs
 浏览器冒烟测试需要本机 Chrome；可用 `CHROME_PATH` 环境变量指定路径。它会在临时 profile 中启动 headless Chrome，不污染日常浏览器数据。
 
 ## 部署与访问
+
+**源码仓库（本仓库）**：<https://github.com/pmalkaiah87-ctrl/product-teardown-tool>（`main` 分支；`.gitignore` 已排除 `server/.env`、`shots/` 等本地文件）
+
+**从源码更新并发布到 GitHub Pages**：
+
+```powershell
+# 1) 源码仓库与 Pages 仓库保持为同级目录
+git clone https://github.com/pmalkaiah87-ctrl/product-teardown-tool.git
+git clone https://github.com/pmalkaiah87-ctrl/pmalkaiah87-ctrl.github.io.git ..\.pages-site
+
+# 2) 配置 Windows 用户环境变量 GITHUB_PERSONAL_ACCESS_TOKEN（需要 repo 权限）
+#    在需要真实识图/链接抓取时，复制 server\.env.example 为 server\.env 并填入密钥
+
+# 3) 本地修改并验证后，先推送源码到本仓库
+cd product-teardown-tool
+git add -A
+git commit -m "描述本次改动"
+git push origin main
+
+# 4) 重建拆解图并把站点文件同步到 Pages 仓库（会自动 commit + push）
+powershell -ExecutionPolicy Bypass -File deploy-pages.ps1
+```
+
+- `deploy-pages.ps1` 会先运行 `tools/build-product-diagrams.mjs` 重建 `diagrams/`，再同步 `index.html`、`styles.css`、`js/`、`img/`、`icon/`、`diagrams/`、`README.md` 到同级 `.pages-site` 并推送；GitHub Pages 通常 1–2 分钟后重新构建完成。
+- `deploy-pages.ps1` 依赖同级 `.pages-site` 已有 Pages 仓库历史；首次使用请先按上面的 `git clone` 命令克隆，不要在缺少 `.pages-site` 时让它直接连接已有远端（会产生不相关历史）。
+- 也可以跳过脚本，在 `.pages-site` 中手工同步 `index.html`、`styles.css`、`js/`、`img/`、`icon/`、`diagrams/`、`README.md` 后 `git add/commit/push`。
+- 自动补全后端（Render）的更新见下方说明；后端源码仓库为 `pmalkaiah87-ctrl/teardown-api`。
 
 **公网（已部署）**：<https://pmalkaiah87-ctrl.github.io/>
 
