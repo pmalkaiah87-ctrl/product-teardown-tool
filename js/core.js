@@ -420,6 +420,7 @@
       if (!e) return;
       if (m.pricePerKg == null) m.pricePerKg = e.pricePerKg;
       if (m.density == null) m.density = e.density;
+      if (m.marketPriceCNY == null) m.marketPriceCNY = e.marketPriceCNY;
     });
     (products || []).forEach(function (p) {
       (p.components || []).forEach(function (c) {
@@ -671,6 +672,22 @@
     return { low: Math.round(mid * 0.8), mid: Math.round(mid), high: Math.round(mid * 1.25) };
   }
 
+  /* 国内市面参考价口径：material.marketPriceCNY 元/kg × 件重 × 数量 × 工艺系数 */
+  function partCostCNY(part, material) {
+    if (!part || !material || material.marketPriceCNY == null) return null;
+    const price = Number(material.marketPriceCNY);
+    if (!isFinite(price) || price <= 0) return null;
+    const w = entryWeightKg(part, material);
+    if (!w) return null;
+    return Math.round(w * (Number(part.qty) || 1) * price * PROCESS_MULTIPLIER * 100) / 100;
+  }
+
+  function partCostRangeCNY(part, material) {
+    const mid = partCostCNY(part, material);
+    if (mid == null) return null;
+    return { low: Math.round(mid * 0.8 * 10) / 10, mid: mid, high: Math.round(mid * 1.25 * 10) / 10 };
+  }
+
   /* 拆解方法论：层类型 / 连接方式 / 工艺库 */
   const LAYERS = ['系统', '总成', '零件', '标准件', '包装'];
   const CONNECTIONS = ['焊接', '螺栓', '卡扣', '铆接', '胶接', '卡箍', '无'];
@@ -695,6 +712,21 @@
   function functionCost(product, fn, materials) {
     const ids = (fn && fn.parts) || [];
     return Math.round(ids.reduce(function (s, id) { return s + partCost(product, id, materials); }, 0));
+  }
+
+  /* 功能人民币参考材料成本：仅累加有件重的部件 */
+  function functionCostCNY(product, fn, materials) {
+    const matById = {};
+    (materials || []).forEach(function (m) { matById[m.id] = m; });
+    let sum = 0;
+    let any = false;
+    functionParts(product, (fn && fn.parts) || []).forEach(function (part) {
+      const v = partCostCNY(part, matById[part.materialId]);
+      if (v == null) return;
+      sum += v;
+      any = true;
+    });
+    return any ? Math.round(sum * 100) / 100 : null;
   }
 
   /* 拆解检查表完成度 */
@@ -805,6 +837,36 @@
       high += r.high;
     });
     return { low: Math.round(low), high: Math.round(high) };
+  }
+
+  /* 整机人民币参考材料成本：有件重的部件按件估算，缺件重的部件跳过 */
+  function schemeCostRangeCNY(product, scheme, materials) {
+    const matById = {};
+    (materials || []).forEach(function (m) { matById[m.id] = m; });
+    const partById = {};
+    ((product && product.components) || []).forEach(function (p) { partById[p.id] = p; });
+    let low = 0;
+    let mid = 0;
+    let high = 0;
+    let priced = 0;
+    let total = 0;
+    (scheme && scheme.entries || []).forEach(function (e) {
+      total++;
+      const r = partCostRangeCNY(partById[e.componentId], matById[e.materialId]);
+      if (!r) return;
+      priced++;
+      low += r.low;
+      mid += r.mid;
+      high += r.high;
+    });
+    if (!priced) return null;
+    return {
+      low: Math.round(low * 10) / 10,
+      mid: Math.round(mid * 10) / 10,
+      high: Math.round(high * 10) / 10,
+      priced: priced,
+      total: total
+    };
   }
 
   /* 按渠道汇总：channelRows(products, settings, costOf) → 每行一个产品×渠道 */
@@ -1114,6 +1176,10 @@
     channelRows: channelRows,
     partCostRange: partCostRange,
     schemeCostRange: schemeCostRange,
+    partCostCNY: partCostCNY,
+    partCostRangeCNY: partCostRangeCNY,
+    functionCostCNY: functionCostCNY,
+    schemeCostRangeCNY: schemeCostRangeCNY,
     toCSV: toCSV,
     escHTML: escHTML,
     standaloneReport: standaloneReport

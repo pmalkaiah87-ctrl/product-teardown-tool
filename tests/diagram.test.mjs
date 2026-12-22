@@ -126,6 +126,7 @@ test('拆解图：每款当前产品都有静态 SVG，且与数据同步', () =
     assert.equal(entry.parts, partCount(p));
     assert.ok(entry.modules >= 1);
     assert.ok(svg.includes('data:image/'), p.id + ' 静态图应内嵌整机图');
+    assert.ok(svg.includes('/kg') && svg.includes('¥'), p.id + ' 静态图应标注人民币市面参考价');
   }
 });
 

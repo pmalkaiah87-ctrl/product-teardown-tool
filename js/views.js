@@ -155,12 +155,15 @@
     }
     const mat = ui.matById[comp.materialId];
     const score = mat ? C.scoreMaterial(C.normalizeRequirement(comp.requirement, comp.role), mat.properties, null).score : null;
+    const cny = mat ? C.partCostCNY(comp, mat) : null;
+    const cnyLabel = cny != null ? fmtCNY(cny) : (mat && mat.marketPriceCNY != null ? fmtCNY(mat.marketPriceCNY) + '/kg' : '');
     const sel = ui.selectedPart === comp.id;
     return '<div class="tree-row part' + (sel ? ' selected' : '') + '" style="padding-left:' + (8 + depth * 16 + 18) + 'px" data-action="select-part" data-id="' + comp.id + '">' +
       '<span class="dot"></span>' +
       '<span class="node-name">' + esc(comp.name) + '</span>' +
       '<span class="chip role">' + esc(comp.role) + '</span>' +
       '<span class="mat-name' + (mat ? '' : ' empty') + '">' + (mat ? esc(mat.name) : '未绑定') + '</span>' +
+      (cnyLabel ? '<span class="tree-price" title="' + (cny != null ? '按国内市面参考价估算的部件材料成本（含 1.4 制造系数）' : '材料国内市面参考价（元/千克）') + '">' + cnyLabel + '</span>' : '') +
       scoreChip(score) +
       '</div>';
   }
@@ -217,7 +220,15 @@
       '<button type="button" class="btn small" data-action="save-part-image" data-id="' + part.id + '">用链接</button>' +
       '<button type="button" class="btn small ghost" data-action="clear-part-image" data-id="' + part.id + '">清除</button></div></label>' +
       '<label class="field"><span>或上传本地图片</span><input type="file" accept="image/*" data-upload="part" data-id="' + part.id + '"></label>' +
-      (mat ? (function () { const r = C.partCostRange(part, mat); return r ? '<p class="muted small">材料成本区间：R$ ' + r.low + ' – ' + r.high + '（按 ' + esc(mat.name) + '）</p>' : ''; })() : '') +
+      (mat ? (function () {
+        const r = C.partCostRange(part, mat);
+        const rc = C.partCostRangeCNY(part, mat);
+        let s = '';
+        if (r) s += '<p class="muted small">巴西采购成本区间：R$ ' + r.low + ' – ' + r.high + '（按 ' + esc(mat.name) + '）</p>';
+        if (rc) s += '<p class="muted small">国内市面材料参考：' + fmtCNY(rc.low) + ' – ' + fmtCNY(rc.high) + '（含 1.4 制造系数）</p>';
+        if (mat.marketPriceCNY != null) s += '<p class="muted small price-note">材料市面参考价：' + fmtCNY(mat.marketPriceCNY) + '/kg（人民币，参考）</p>';
+        return s;
+      })() : '') +
       '</div></div>' +
       '<label class="field"><span>部件名称</span><input id="edit-part-name" type="text" value="' + esc(part.name) + '"></label>' +
       '<div class="field-row">' +
@@ -256,7 +267,8 @@
       '<div class="mc-col-head"><span class="mc-tag">' + esc(tag) + '</span>' +
       (window.TDModel ? window.TDModel.swatchSVG(m, 20) : '') +
       '<b>' + esc(m.name) + '</b></div>' +
-      '<div class="mc-meta"><span>成本档 ' + esc(cost) + '</span><span>重量感 ' + esc(m.weightFeel || '—') + '</span></div>' +
+      '<div class="mc-meta"><span>成本档 ' + esc(cost) + '</span><span>重量感 ' + esc(m.weightFeel || '—') + '</span>' +
+      (m.marketPriceCNY != null ? '<span class="mc-price">市面参考 ' + fmtCNY(m.marketPriceCNY) + '/kg</span>' : '') + '</div>' +
       '<div class="mc-list-title">优点</div>' + mcBullets(m.pros, 'mc-points pro') +
       '<div class="mc-list-title">风险</div>' + mcBullets(m.cons, 'mc-points con') +
       '</div>';
@@ -299,6 +311,26 @@
     const downsText = downs.map(function (d) { return d.label + ' ' + d.delta; }).join('、');
     const trend = cmp.delta > 0 ? '按当前需求权重，替换后综合匹配分提升'
       : (cmp.delta < 0 ? '按当前需求权重，替换后综合匹配分下降' : '按当前需求权重，替换后综合匹配分持平');
+    const moneyDelta = function (d) {
+      if (d === 0) return '持平';
+      return (d > 0 ? '+' : '−') + fmtCNY(Math.abs(d));
+    };
+    const costCls = function (d) { return d > 0 ? 'mc-down' : d < 0 ? 'mc-up' : 'mc-same'; };
+    const unitA = from.marketPriceCNY;
+    const unitB = to.marketPriceCNY;
+    const partCostA = part ? C.partCostCNY(part, from) : null;
+    const partCostB = part ? C.partCostCNY(part, to) : null;
+    let costHTML = '';
+    if (unitA != null && unitB != null) {
+      const d = Math.round((Number(unitB) - Number(unitA)) * 10) / 10;
+      costHTML += '<div class="mc-cost-line"><span>材料市面参考价：' + fmtCNY(unitA) + '/kg → ' + fmtCNY(unitB) + '/kg</span>' +
+        '<em class="' + costCls(d) + '">' + (d === 0 ? '持平' : moneyDelta(d) + '/kg') + '</em></div>';
+    }
+    if (partCostA != null && partCostB != null) {
+      const d = Math.round((partCostB - partCostA) * 10) / 10;
+      costHTML += '<div class="mc-cost-line"><span>部件材料参考成本：' + fmtCNY(partCostA) + ' → ' + fmtCNY(partCostB) + '</span>' +
+        '<em class="' + costCls(d) + '">' + moneyDelta(d) + '</em></div>';
+    }
     const dimRows = cmp.dims.map(function (d) {
       const dCls = d.delta > 0 ? 'mc-up' : d.delta < 0 ? 'mc-down' : 'mc-same';
       const dTxt = d.delta > 0 ? '+' + d.delta : (d.delta < 0 ? String(d.delta) : '—');
@@ -311,6 +343,7 @@
       '<div class="mc-head"><b>' + esc(title) + '</b><span class="mc-score">匹配分 ' + cmp.fromScore + ' → ' + cmp.toScore + ' <em class="' + scoreCls + '">' + scoreText + '</em></span></div>' +
       '<div class="mc-shift">' + trend + esc(o.shiftSuffix || '；点「保存」后替换生效。') + '</div>' + actions +
       '<div class="mc-cols">' + mcColumn(from, '替换前', 'mc-from') + mcColumn(to, '替换后', 'mc-to') + '</div>' +
+      costHTML +
       '<div class="mc-change"><span class="mc-up">提升：' + (ups.length ? esc(upsText) : '无') + '</span>' +
       '<span class="mc-down">变弱：' + (downs.length ? esc(downsText) : '无') + '</span></div>' +
       '<div class="mc-dim-title"><span>8 维能力对比</span><small>1-5 分 · 右侧为变化</small></div>' +
@@ -372,7 +405,9 @@
           sc = gen.schemes[1] || gen.schemes[0];
         }
         const r = sc ? C.schemeCostRange(p, sc, state.materials) : null;
-        return r ? '<p class="hero-cost"><span>标准档材料成本区间</span><b>R$ ' + r.low + ' – ' + r.high + '</b><span class="muted small">±20% 估算，不含人工 / 物流 / 税费</span></p>' : '';
+        const rc = sc ? C.schemeCostRangeCNY(p, sc, state.materials) : null;
+        return (r ? '<p class="hero-cost"><span>标准档材料成本区间（巴西采购）</span><b>R$ ' + r.low + ' – ' + r.high + '</b><span class="muted small">±20% 估算，不含人工 / 物流 / 税费</span></p>' : '') +
+          (rc ? '<p class="hero-cost hero-cny"><span>国内市面材料参考（人民币）</span><b>' + fmtCNY(rc.low) + ' – ' + fmtCNY(rc.high) + '</b><span class="muted small">已估算 ' + rc.priced + ' / ' + rc.total + ' 件；不含加工 / 物流 / 税费</span></p>' : '');
       })() +
       '<label class="field"><span>图片链接</span><div class="inline-field"><input id="prod-image-url" placeholder="https://…" value="' + esc(p.image && p.image.indexOf('data:') === 0 ? '' : (p.image || '')) + '"><button class="btn small" data-action="save-product-image" data-id="' + p.id + '">用链接</button></div></label>' +
       '<label class="field"><span>或上传本地图片</span><input type="file" accept="image/*" data-upload="product" data-id="' + p.id + '"></label>' +
@@ -457,11 +492,13 @@
         if (!c) return '';
         const m = ui.matById[c.materialId];
         const cost = Math.round(C.partCost(p, pid, state.materials));
-        return '<span class="fn-part"><b>' + esc(c.name) + '</b><em>' + esc(m ? m.name : '未绑定') + '</em><i>R$ ' + (isFinite(cost) ? cost : 0) + '</i></span>';
+        const cny = m ? C.partCostCNY(c, m) : null;
+        return '<span class="fn-part"><b>' + esc(c.name) + '</b><em>' + esc(m ? m.name : '未绑定') + '</em><i>R$ ' + (isFinite(cost) ? cost : 0) + (cny != null ? ' · ' + fmtCNY(cny) : '') + '</i></span>';
       }).join('');
       const total = C.functionCost(p, fn, state.materials);
+      const totalCNY = C.functionCostCNY(p, fn, state.materials);
       return '<article class="fn-card">' +
-        '<div class="fn-head"><h3>' + esc(fn.name) + '</h3><span class="fn-cost">R$ ' + total + '</span></div>' +
+        '<div class="fn-head"><h3>' + esc(fn.name) + '</h3><span class="fn-cost">R$ ' + total + (totalCNY != null ? ' · ' + fmtCNY(totalCNY) : '') + '</span></div>' +
         '<p class="fn-meta">' + esc(fn.metric || '未填指标') + (fn.target ? ' · 目标 ' + esc(fn.target) : '') + '</p>' +
         (fn.principle ? '<p class="fn-principle">' + esc(fn.principle) + '</p>' : '') +
         '<div class="fn-parts">' + (parts || '<span class="muted small">未关联部件</span>') + '</div>' +
@@ -493,16 +530,17 @@
         return '<span class="proc-chip">' + esc(s.step) + (s.method ? ' · ' + esc(s.method) : '') + '</span>';
       }).join('');
       const cost = Math.round(C.partCost(p, c.id, state.materials));
+      const cny = m ? C.partCostCNY(c, m) : null;
       return '<tr data-action="proc-edit" data-id="' + esc(c.id) + '" tabindex="0">' +
         '<td><b>' + esc(c.name) + '</b></td>' +
         '<td>' + esc(m ? m.name : '—') + '</td>' +
         '<td>' + esc(c.layer || (c.role === '包装' ? '包装' : '零件')) + '</td>' +
         '<td>' + esc(c.connection || '—') + '</td>' +
         '<td class="proc-chain">' + (steps || '<span class="muted small">未录入</span>') + '</td>' +
-        '<td>R$ ' + cost + '</td></tr>';
+        '<td>R$ ' + cost + '</td><td>' + (cny != null ? fmtCNY(cny) : '—') + '</td></tr>';
     }).join('');
     return '<div class="fn-toolbar"><span class="muted small">点任意行在「结构拆解」里打开该部件，编辑工艺链与连接方式。</span></div>' +
-      '<section class="panel"><div class="table-wrap"><table class="data-table proc-table"><thead><tr><th>部件</th><th>材料</th><th>层</th><th>连接</th><th>工艺链</th><th>材料成本</th></tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="muted">还没有部件</td></tr>') + '</tbody></table></div></section>';
+      '<section class="panel"><div class="table-wrap"><table class="data-table proc-table"><thead><tr><th>部件</th><th>材料</th><th>层</th><th>连接</th><th>工艺链</th><th>材料成本</th><th>市面参考（¥）</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="muted">还没有部件</td></tr>') + '</tbody></table></div></section>';
   }
 
   function checklistPanel(state, ui, p) {
@@ -703,12 +741,14 @@
           '<div class="mat-card-art">' + sw(m, 54) + '</div>' +
           '<b>' + esc(m.name) + '</b><span class="muted small">' + esc(m.family) + ' · ' + esc(m.weightFeel) + '</span>' +
           '<span class="mat-card-stats"><i class="mini" style="--v:' + m.properties.strength + '"></i>强度 ' + m.properties.strength +
-          ' · 成本 ' + m.properties.cost + '</span></button>';
+          ' · 成本 ' + m.properties.cost + '</span>' +
+          '<span class="mat-card-price">市面参考 ' + (m.marketPriceCNY != null ? fmtCNY(m.marketPriceCNY) + '/kg' : '—') + '</span></button>';
       }).join('') + '</div>';
     } else {
       const rows = list.map(function (m) {
         return '<tr data-action="open-material" data-id="' + m.id + '" tabindex="0">' +
           '<td><div class="mat-cell">' + sw(m, 28) + '<div><b>' + esc(m.name) + '</b><div class="muted small">' + esc(m.family) + '</div></div></div></td>' +
+          '<td><span class="price-tag">' + (m.marketPriceCNY != null ? fmtCNY(m.marketPriceCNY) + '/kg' : '—') + '</span></td>' +
           '<td>' + esc(C.COST_TIER_LABEL[m.costTier]) + '</td>' +
           '<td>' + esc(m.weightFeel) + '</td>' +
           '<td><span class="mini" style="--v:' + m.properties.strength + '"></span></td>' +
@@ -718,10 +758,10 @@
           '<td class="muted small">' + esc((m.pros || [])[0] || '') + '</td>' +
           '</tr>';
       }).join('');
-      body = '<section class="panel"><table class="data-table"><thead><tr><th>材料</th><th>成本档</th><th>重量感</th><th>强度</th><th>成本</th><th>耐候</th><th>质感</th><th>一句话</th></tr></thead>' +
+      body = '<section class="panel"><table class="data-table"><thead><tr><th>材料</th><th>市面参考价（¥/kg）</th><th>成本档</th><th>重量感</th><th>强度</th><th>成本</th><th>耐候</th><th>质感</th><th>一句话</th></tr></thead>' +
         '<tbody>' + rows + '</tbody></table></section>';
     }
-    return '<div class="page-head"><div><h1>材料库</h1><p class="sub">' + state.materials.length + ' 种材料，8 维定性评分（1-5）。点任意一行看示例图、雷达图、优缺点与替代关系。</p></div></div>' +
+    return '<div class="page-head"><div><h1>材料库</h1><p class="sub">' + state.materials.length + ' 种材料，8 维定性评分（1-5）与国内市面参考价（人民币/千克）。点任意一行看示例图、雷达图、优缺点与替代关系。</p></div></div>' +
       '<div class="filter-bar">' + chips + '<span class="spacer"></span>' + viewChips + '</div>' + body;
   }
 
@@ -739,21 +779,26 @@
       const part = product.components.filter(function (c) { return c.id === e.componentId; })[0];
       if (!part) return '';
       const cand = C.candidateMaterials(state.materials, part);
+      const m = matById[e.materialId];
+      const cny = m ? C.partCostCNY(part, m) : null;
       return '<tr><td>' + esc(part.name) + '</td>' +
         '<td><select class="inline-select" data-action="swap-material" data-component="' + e.componentId + '" data-tier="' + scheme.tier + '">' + materialOptions(cand, e.materialId) + '</select></td>' +
-        '<td>' + scoreChip(e.score) + '</td></tr>';
+        '<td>' + scoreChip(e.score) + '</td>' +
+        '<td class="scheme-cny-cell" title="' + (cny != null ? '按国内市面参考价估算的部件材料成本' : '材料国内市面参考价（元/千克）') + '">' + (cny != null ? fmtCNY(cny) : (m && m.marketPriceCNY != null ? fmtCNY(m.marketPriceCNY) + '/kg' : '—')) + '</td></tr>';
     }).join('');
     const risks = (scheme.risks || []).map(function (r) { return '<li class="risk">' + esc(r.text) + '</li>'; }).join('');
     const assumes = (scheme.assumptions || []).map(function (a) { return '<li class="assume">' + esc(a.label) + '：' + esc(a.note) + '</li>'; }).join('');
     const warns = (scheme.notes || []).map(function (n) { return '<li class="risk">' + esc(n.text) + '</li>'; }).join('');
+    const cny = C.schemeCostRangeCNY(product, scheme, state.materials);
     return '<article class="scheme-card tier-' + scheme.tier + '">' +
       '<div class="scheme-head"><h3>' + esc(scheme.tierName) + '</h3><span class="chip ghost">' + esc(scheme.scenarioName) + '</span></div>' +
       '<div class="scheme-cost">' + (scheme.cost && scheme.cost.unit
         ? '单台成本 <b>R$ ' + scheme.cost.unit + '</b><span>毛利 ' + (scheme.cost.marginPct == null ? '—' : scheme.cost.marginPct + '%') + '</span>'
         : '成本数据缺失') + '</div>' +
+      (cny ? '<div class="scheme-cny">国内材料参考 <b>' + fmtCNY(cny.low) + ' – ' + fmtCNY(cny.high) + '</b><span>' + cny.priced + '/' + cny.total + ' 件估算</span></div>' : '') +
       '<div class="indexes">' + indexBar('成本', scheme.summary.costIndex) + indexBar('重量', scheme.summary.weightIndex) +
       indexBar('质感', scheme.summary.feelIndex) + indexBar('强度', scheme.summary.strengthIndex) + '</div>' +
-      '<table class="scheme-table"><thead><tr><th>部件</th><th>材料</th><th>分</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<table class="scheme-table"><thead><tr><th>部件</th><th>材料</th><th>分</th><th>参考¥</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       (risks ? '<ul class="risk-list">' + risks + '</ul>' : '') +
       (warns ? '<ul class="risk-list">' + warns + '</ul>' : '') +
       (assumes ? '<details class="assume-box"><summary>设计假设（' + (scheme.assumptions || []).length + '）</summary><ul>' + assumes + '</ul></details>' : '') +
@@ -942,7 +987,9 @@
       '<div><span class="chip cat">' + esc(m.family) + '</span><h2>' + esc(m.name) + '</h2></div></div>' +
       '<button class="icon-btn" data-action="close-drawer" aria-label="关闭">✕</button></div>' +
       '<div class="drawer-body">' + drawerCompareHTML(state, ctx, m) + '<div class="radar-wrap">' + radarSvg(m) + '</div>' +
-      '<div class="meta-chips"><span class="chip ghost">成本档：' + C.COST_TIER_LABEL[m.costTier] + '</span><span class="chip ghost">重量感：' + esc(m.weightFeel) + '</span></div>' +
+      '<div class="meta-chips"><span class="chip ghost">成本档：' + C.COST_TIER_LABEL[m.costTier] + '</span><span class="chip ghost">重量感：' + esc(m.weightFeel) + '</span>' +
+      '<span class="chip price">市面参考：' + (m.marketPriceCNY != null ? fmtCNY(m.marketPriceCNY) + '/kg' : '—') + '</span></div>' +
+      '<p class="muted small price-note">市面参考价：国内公开市价估算（2026，人民币/千克，批量采购示意，不含加工、运费、税费），仅作对比参考。</p>' +
       '<div class="bars">' + bars + '</div>' +
       standardsBlock(m) +
       '<div class="two-col"><div><h4>优点</h4><ul>' + (m.pros || []).map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>' +
@@ -1025,7 +1072,9 @@
         if (!e) return '<td class="cmp-empty">—</td>';
         const m = matById[e.materialId];
         const diff = s !== base && e.materialId !== bm;
-        return '<td class="cmp-cell' + (diff ? ' diff' : '') + '"><span class="cmp-inner"><span class="cmp-mat">' + esc(m ? m.name : e.materialId) + '</span>' + scoreChip(e.score) + '</span></td>';
+        const cny = m ? C.partCostCNY(part, m) : null;
+        return '<td class="cmp-cell' + (diff ? ' diff' : '') + '"><span class="cmp-inner"><span class="cmp-mat">' + esc(m ? m.name : e.materialId) + '</span>' + scoreChip(e.score) + '</span>' +
+          (cny != null ? '<span class="cmp-price">' + fmtCNY(cny) + '/件</span>' : (m && m.marketPriceCNY != null ? '<span class="cmp-price">' + fmtCNY(m.marketPriceCNY) + '/kg</span>' : '')) + '</td>';
       }).join('');
       return '<tr><td class="cmp-part">' + esc(part.name) + '</td>' + cells + '</tr>';
     }).join('');
@@ -1033,6 +1082,17 @@
       return '<tr class="totals-row"><td>' + label + '</td>' + schemes.map(fn).join('') + '</tr>';
     };
     const totals = row('单台成本', function (s) { return '<td>' + (s.cost && s.cost.unit ? 'R$ ' + s.cost.unit : '—') + '</td>'; }) +
+      row('国内材料参考（¥）', function (s) {
+        let sum = 0;
+        let any = false;
+        (s.entries || []).forEach(function (e) {
+          const part = p.components.filter(function (c) { return c.id === e.componentId; })[0];
+          const m = matById[e.materialId];
+          const v = part && m ? C.partCostCNY(part, m) : null;
+          if (v != null) { sum += v; any = true; }
+        });
+        return '<td>' + (any ? fmtCNY(Math.round(sum * 10) / 10) : '—') + '</td>';
+      }) +
       row('毛利率', function (s) { return '<td>' + (s.cost && s.cost.marginPct != null ? s.cost.marginPct + '%' : '—') + '</td>'; }) +
       row('净重', function (s) { return '<td>' + (s.cost ? s.cost.weightKg + ' kg' : '—') + '</td>'; }) +
       row('风险项', function (s) { return '<td>' + (s.risks || []).length + '</td>'; });
@@ -1225,6 +1285,12 @@
 
   function fmtNum(n) {
     return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+  }
+
+  function fmtCNY(n) {
+    if (n == null || !isFinite(Number(n))) return '—';
+    const v = Math.round(Number(n) * 10) / 10;
+    return '¥' + v.toLocaleString('zh-CN', { maximumFractionDigits: 1, minimumFractionDigits: 0 });
   }
 
   function presetChannels() {

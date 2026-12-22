@@ -327,6 +327,26 @@ test('实时汇率（CNY 基准）与成本区间', () => {
   assert.ok(r.low > 0 && r.high > r.low);
 });
 
+test('人民币市面参考价：材料单价、部件估算与方案合计', () => {
+  for (const m of materials) assert.ok(Number(m.marketPriceCNY) > 0, m.id + ' 缺 marketPriceCNY');
+  const wpPart = wp.components.find((c) => c.id === 'wp-p1');
+  const q235 = byId.get('steel-q235');
+  assert.ok(Math.abs(core.partCostCNY(wpPart, q235) - 41.86) < 0.01, 'wp-p1 × Q235 人民币估算');
+  assert.equal(core.partCostCNY({ id: 'x', qty: 1 }, q235), null, '无件重部件不应伪造人民币成本');
+  assert.equal(core.partCostCNY({ id: 'x', qty: 1, weightKg: 1 }, { marketPriceCNY: null }), null, '无市面价不应伪造人民币成本');
+  const one = core.schemeCostRangeCNY(wp, { entries: [{ componentId: 'wp-p1', materialId: 'steel-q235' }] }, materials);
+  assert.equal(one.priced, 1);
+  assert.equal(one.total, 1);
+  assert.equal(one.mid, 41.9);
+  const full = core.schemeCostRangeCNY(wp, {
+    entries: wp.components.filter((c) => c.kind === 'part').map((c) => ({ componentId: c.id, materialId: c.materialId }))
+  }, materials);
+  assert.equal(full.priced, 24);
+  assert.equal(full.total, 24);
+  assert.ok(full.low < full.mid && full.mid < full.high);
+  assert.ok(core.functionCostCNY(wp, wp.functions[0], materials) > 0);
+});
+
 test('识图补全：通义千问 VL 拆解结果 → 草稿（无模板）与产品生成', () => {
   const ctx = { window: {} };
   vm.createContext(ctx);

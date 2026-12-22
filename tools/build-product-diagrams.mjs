@@ -19,6 +19,7 @@ function loadAppContext() {
   vm.createContext(ctx);
   const files = [
     'js/core.js', 'js/data.materials.js', 'js/data.standards.js',
+    'js/data.economics.js',
     'js/data.beds.js', 'js/data.catalog.js', 'js/data.seed.js',
     'js/data.images.js', 'js/diagram.js'
   ];
@@ -26,6 +27,8 @@ function loadAppContext() {
     const file = path.join(ROOT, rel);
     vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
   }
+  if (ctx.window.TD_ECON && !ctx.TD_ECON) ctx.TD_ECON = ctx.window.TD_ECON;
+  if (ctx.TDCore && !ctx.window.TDCore) ctx.window.TDCore = ctx.TDCore;
   return ctx.window;
 }
 
@@ -45,6 +48,7 @@ export function buildDiagrams() {
   const w = loadAppContext();
   const products = w.TD_SEED.products || [];
   const materials = w.TD_MATERIALS || [];
+  if (w.TDCore && w.TDCore.applyEconomics) w.TDCore.applyEconomics(materials, products);
   const standards = w.TD_STANDARDS_BY_MATERIAL || {};
   const images = w.TD_IMAGES || {};
   const diagram = w.TDDiagram;

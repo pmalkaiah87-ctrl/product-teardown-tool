@@ -53,6 +53,12 @@
     return s.length > max ? s.slice(0, max - 1) + '…' : s;
   }
 
+  function cnyShort(n) {
+    if (n == null || !isFinite(Number(n))) return '';
+    const v = Math.round(Number(n) * 10) / 10;
+    return '¥' + v.toLocaleString('zh-CN', { maximumFractionDigits: 1, minimumFractionDigits: 0 });
+  }
+
   function bucketLabel(name) {
     const C = (typeof window !== 'undefined' && window.TDCore) || (typeof globalThis !== 'undefined' && globalThis.TDCore);
     if (C && typeof C.moduleBucket === 'function') {
@@ -207,6 +213,7 @@
     product = product || {};
     materials = materials || [];
     standardsByMaterial = standardsByMaterial || {};
+    const C = (typeof window !== 'undefined' && window.TDCore) || (typeof globalThis !== 'undefined' && globalThis.TDCore);
     const mode = options && options.mode === 'module' ? 'module' : 'part';
     const matMap = {};
     materials.forEach(function (m) { matMap[m.id] = m; });
@@ -290,6 +297,8 @@
           materialId: mat ? mat.id : '',
           materialName: mat ? mat.name : '未绑定材料',
           family: family,
+          marketPriceCNY: mat && mat.marketPriceCNY != null ? Number(mat.marketPriceCNY) : null,
+          cnyCost: mat && C && typeof C.partCostCNY === 'function' ? C.partCostCNY(c, mat) : null,
           gradeCount: grades.length,
           grades: grades,
           gradeText: gradeSummary(grades),
@@ -483,7 +492,8 @@
         s += '<text x="' + (labelX + 20) + '" y="' + (cy + 3.5) + '" text-anchor="middle" font-size="9.5" font-weight="800" fill="#c2410c">' + p.index + '</text>';
         s += '<text class="dg-name" x="' + (labelX + 38) + '" y="' + (cy - 4) + '" font-size="12.5" font-weight="700" fill="#1f2937">' + esc(trunc(p.name, 21)) + '</text>';
         s += '<circle cx="' + (labelX + 41) + '" cy="' + (cy + 10.5) + '" r="3" fill="' + st.stroke + '"/>';
-        s += '<text x="' + (labelX + 49) + '" y="' + (cy + 14) + '" font-size="10.5" fill="#6b7280">' + esc(trunc(p.materialName + ' · ' + p.family, 27)) + '</text>';
+        const matLabel = p.materialName + ' · ' + p.family + (p.marketPriceCNY != null ? ' · ' + cnyShort(p.marketPriceCNY) + '/kg' : '');
+        s += '<text x="' + (labelX + 49) + '" y="' + (cy + 14) + '" font-size="10.5" fill="#6b7280">' + esc(trunc(matLabel, 30)) + '</text>';
         if (Number(p.qty) > 1) s += '<text x="' + (labelX + labelW - 12) + '" y="' + (cy - 5) + '" text-anchor="end" font-size="10.5" font-weight="600" fill="#9ca3af">' + esc(TIMES + p.qty) + '</text>';
         if (p.materialId && p.gradeCount > 0) s += '<text x="' + (labelX + labelW - 12) + '" y="' + (cy + 14) + '" text-anchor="end" font-size="9.5" fill="#b45309">牌号 ' + p.gradeCount + '</text>';
         else if (!p.materialId) s += '<text x="' + (labelX + labelW - 12) + '" y="' + (cy + 14) + '" text-anchor="end" font-size="9.5" fill="#b45309">点击绑定</text>';
@@ -569,6 +579,9 @@
       const materialNote = p.materialId
         ? '材料说明：' + (p.materialSummary || '暂无材料说明')
         : '材料说明：待绑定材料';
+      const matPriceLine = p.materialName + ' · ' + p.family +
+        (p.marketPriceCNY != null ? ' · ' + cnyShort(p.marketPriceCNY) + '/kg' : '') +
+        (p.cnyCost != null ? ' · 件≈' + cnyShort(p.cnyCost) : '');
       const processLine = '工艺：' + (p.processText || '待补充');
       s += '<g class="dg-part dg-part-card' + (p.materialId ? '' : ' unbound') + '" data-action="' + action + '" data-id="' + esc(idAttr) + '" data-part="' + esc(p.id) + '" data-module="' + esc(p.moduleId) + '" tabindex="0" role="button" aria-label="' + esc(p.name + '，' + p.materialName) + '">';
       s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
@@ -604,7 +617,7 @@
       /* 材料层 */
       s += pill(154, '材料层');
       s += '<circle cx="' + (x + 88) + '" cy="' + (y + 169) + '" r="3.5" fill="' + st.stroke + '"/>';
-      s += '<text x="' + (x + 98) + '" y="' + (y + 173) + '" font-size="12.5" font-weight="700" fill="#1f2937">' + esc(trunc(p.materialName + ' · ' + p.family, 22)) + '</text>';
+      s += '<text x="' + (x + 98) + '" y="' + (y + 173) + '" font-size="12.5" font-weight="700" fill="#1f2937">' + esc(trunc(matPriceLine, 34)) + '</text>';
       if (p.materialId && p.gradeCount > 0) s += '<text x="' + (x + w - 14) + '" y="' + (y + 172) + '" text-anchor="end" font-size="10" font-weight="600" fill="#b45309">牌号 ' + p.gradeCount + '</text>';
       else if (!p.materialId) s += '<text x="' + (x + w - 14) + '" y="' + (y + 172) + '" text-anchor="end" font-size="10" fill="#b45309">点击绑定</text>';
       s += '<text x="' + (x + 84) + '" y="' + (y + 191) + '" font-size="10.5" fill="#4b5563">' + esc(trunc(gradeLine, 42)) + '</text>';

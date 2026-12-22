@@ -129,8 +129,10 @@ async function main() {
   // 拆解页：树 + 部件详情 + 改材料 + 保存
   await evaluate("location.hash = '#/product/wp-01'");
   check('拆解树渲染', await waitFor("document.querySelectorAll('.tree-row.part').length >= 20"));
+  check('部件清单显示人民币市面参考价', await evaluate("(() => { const p = document.querySelector('.tree-row.part .tree-price'); return !!p && p.textContent.indexOf('¥') >= 0; })()"));
   await evaluate("document.querySelector('.tree-row.part').click()");
   check('部件详情表单出现', await waitFor("!!document.getElementById('live-score')"));
+  check('部件详情显示国内市面材料参考', await evaluate("(() => { const d = document.querySelector('.detail-panel'); return !!d && d.innerText.indexOf('国内市面材料参考') >= 0 && d.innerText.indexOf('材料市面参考价') >= 0; })()"));
   const scoreText = await evaluate("document.getElementById('live-score').querySelector('b').textContent");
   check('匹配分是数字', /^\d+$/.test(scoreText), scoreText);
   check('替代材料按钮 >= 4', (await evaluate("document.querySelectorAll('.alts .alt').length")) >= 4);
@@ -144,6 +146,7 @@ async function main() {
   check('替换前后并排展示各自优缺点', await evaluate("document.querySelectorAll('#mat-compare .mc-col').length === 2 && document.querySelectorAll('#mat-compare .mc-col.mc-from .mc-points').length >= 2 && document.querySelectorAll('#mat-compare .mc-col.mc-to .mc-points').length >= 2 && document.querySelector('#mat-compare').innerText.indexOf('替换前') >= 0 && document.querySelector('#mat-compare').innerText.indexOf('替换后') >= 0"));
   check('替换对比展示 8 维能力差', await evaluate("document.querySelectorAll('#mat-compare .mc-dims .mc-dim-row').length === 8 && document.querySelectorAll('#mat-compare .mc-delta').length === 8"));
   check('替换对比显示匹配分变化与结论', await evaluate("document.querySelector('#mat-compare .mc-score').innerText.indexOf('匹配分') >= 0 && document.querySelector('#mat-compare .mc-change').innerText.indexOf('提升') >= 0 && document.querySelector('#mat-compare .mc-change').innerText.indexOf('变弱') >= 0"));
+  check('替换对比展示市面价格与估算成本变化', await evaluate("document.querySelector('#mat-compare .mc-col.mc-from .mc-price') && document.querySelector('#mat-compare .mc-col.mc-to .mc-price') && !!document.querySelector('#mat-compare .mc-cost-line') && document.querySelector('#mat-compare .mc-cost-line').innerText.indexOf('市面参考价') >= 0"));
   await evaluate("document.getElementById('mat-compare').scrollIntoView({ block: 'center' })");
   await sleep(120);
   await shotViewport('11-replace-compare.png');
@@ -185,12 +188,14 @@ async function main() {
   // 材料库 + 抽屉 + 图鉴
   await evaluate("location.hash = '#/materials'");
   check('材料库表格渲染', await waitFor("document.querySelectorAll('.data-table tbody tr').length >= 49"));
+  check('材料库表格展示市面参考价', await evaluate("[...document.querySelectorAll('.data-table th')].some(th => th.innerText.indexOf('市面参考价') >= 0) && !!document.querySelector('.data-table tbody tr .price-tag') && document.querySelector('.data-table tbody tr .price-tag').innerText.indexOf('¥') >= 0"));
   await evaluate("document.querySelector('.data-table tbody tr').click()");
   check('材料抽屉打开', await waitFor("document.getElementById('drawer').classList.contains('open')"));
   check('雷达图渲染', await evaluate("!!document.querySelector('.drawer .radar polygon')"));
   check('材料抽屉展示国标牌号与力学性能', await waitFor("document.querySelectorAll('.drawer .std-item').length >= 1 && document.querySelector('.drawer').innerText.indexOf('Q235B') >= 0 && document.querySelector('.drawer').innerText.indexOf('GB/T 700-2006') >= 0"));
   check('标准链接指向国家标准全文公开系统', await evaluate("document.querySelector('.drawer .std-head a').href.indexOf('openstd.samr.gov.cn') >= 0"));
   check('力学性能数值已渲染', await evaluate("document.querySelector('.drawer .std-props').innerText.indexOf('235') >= 0"));
+  check('材料抽屉展示人民币市面参考价', await evaluate("!!document.querySelector('.drawer .price-note') && document.querySelector('.drawer .price-note').innerText.indexOf('市面参考价') >= 0 && document.querySelector('.drawer .meta-chips').innerText.indexOf('市面参考') >= 0"));
   await sleep(350);
   await evaluate("document.getElementById('toast').classList.remove('show')");
   await shot('03-materials.png');
@@ -253,6 +258,7 @@ async function main() {
   await evaluate("document.querySelector('[data-action=\"gen-schemes\"]').click()");
   check('生成 3 档方案', await waitFor("document.querySelectorAll('.scheme-card').length === 3"));
   check('方案卡显示单台成本', (await evaluate("document.querySelector('.scheme-card .scheme-cost')?.textContent || ''")).includes('单台成本'));
+  check('工坊方案显示国内人民币参考价', await evaluate("document.querySelectorAll('.scheme-card .scheme-cny').length === 3 && [...document.querySelectorAll('.scheme-card .scheme-table thead th')].some(th => th.innerText.indexOf('参考¥') >= 0) && !!document.querySelector('.scheme-table td.scheme-cny-cell') && document.querySelector('.scheme-table td.scheme-cny-cell').innerText.indexOf('¥') >= 0"));
   const before = await evaluate("document.querySelector('.scheme-table tbody tr select').value");
   await evaluate(`(() => {
     const s = document.querySelector('.scheme-table tbody tr select');
@@ -273,6 +279,7 @@ async function main() {
   await evaluate("location.hash = '#/compare/wp-01'");
   check('对比页三档列', await waitFor("document.querySelectorAll('.compare-table thead th').length === 4"));
   check('对比表有差异高亮', (await evaluate("document.querySelectorAll('.compare-table .cmp-cell.diff').length")) >= 1);
+  check('方案对比显示国内材料参考价', await evaluate("!!document.querySelector('.compare-table .cmp-price') && [...document.querySelectorAll('.compare-table tr')].some(tr => tr.innerText.indexOf('国内材料参考') >= 0)"));
   await sleep(250);
   await shot('06-compare.png');
 
@@ -375,6 +382,7 @@ async function main() {
   // 拆解图（结构分层 + 部件标注 + 材料说明 + 点击看牌号/力学性能）
   await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"diagram\"]').click()");
   check('拆解图 SVG 渲染', await waitFor("!!document.querySelector('svg.diagram-svg')"));
+  check('拆解图标注人民币市面参考价', await evaluate("(() => { const svg = document.querySelector('svg.diagram-svg'); return !!svg && svg.textContent.indexOf('/kg') >= 0 && svg.textContent.indexOf('¥') >= 0; })()"));
   check('拆解图覆盖全部部件', (await evaluate("document.querySelectorAll('.diagram-svg .dg-part').length")) === 24);
   check('拆解图按配件生成结构卡', (await evaluate("document.querySelectorAll('.diagram-svg .dg-part-card').length")) === 24);
   check('拆解图显示结构分层与材料族图例', await evaluate("!!document.querySelector('.dg-layer-flow') && !!document.querySelector('.dg-legend')"));
@@ -415,8 +423,10 @@ async function main() {
   await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"function\"]').click()");
   check('功能拆解卡渲染', await waitFor("document.querySelectorAll('.fn-card').length >= 4"));
   check('功能卡显示成本', await evaluate("document.querySelector('.fn-card').innerText.indexOf('R$') >= 0"));
+  check('功能卡显示人民币参考', await evaluate("document.querySelector('.fn-card').innerText.indexOf('¥') >= 0"));
   await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
   check('材料工艺表渲染', await waitFor("document.querySelectorAll('.proc-table tbody tr').length >= 20"));
+  check('材料工艺表显示市面参考价', await evaluate("[...document.querySelectorAll('.proc-table thead th')].some(th => th.innerText.indexOf('市面参考') >= 0) && document.querySelector('.proc-table tbody tr').innerText.indexOf('¥') >= 0"));
   await evaluate("document.querySelector('.proc-table tbody tr').click()");
   check('点工艺行回到结构并打开部件', await waitFor("document.getElementById('proc-rows') && document.querySelectorAll('#proc-rows .proc-row').length >= 1"));
   const procBefore = await evaluate("document.querySelectorAll('#proc-rows .proc-row').length");
