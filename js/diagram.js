@@ -473,7 +473,7 @@
         const labelW = w - 158 - 16;
         const labelY = cy - 22;
         s += '<g class="dg-part' + (p.materialId ? '' : ' unbound') + '" data-action="' + action + '" data-id="' + esc(idAttr) + '" data-part="' + esc(p.id) + '" tabindex="0" role="button" aria-label="' + esc(p.name + '，' + p.materialName) + '">';
-        s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号与力学性能' : ' · 尚未绑定材料')) + '</title>';
+        s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
         s += glyph(gx, cy, p, p.index);
         /* connector to label */
         s += '<line x1="' + (gx + 33) + '" y1="' + cy + '" x2="' + labelX + '" y2="' + cy + '" stroke="' + st.stroke + '" stroke-width="1" opacity="0.35"/>';
@@ -571,7 +571,7 @@
         : '材料说明：待绑定材料';
       const processLine = '工艺：' + (p.processText || '待补充');
       s += '<g class="dg-part dg-part-card' + (p.materialId ? '' : ' unbound') + '" data-action="' + action + '" data-id="' + esc(idAttr) + '" data-part="' + esc(p.id) + '" data-module="' + esc(p.moduleId) + '" tabindex="0" role="button" aria-label="' + esc(p.name + '，' + p.materialName) + '">';
-      s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号与力学性能' : ' · 尚未绑定材料')) + '</title>';
+      s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
       s += '<rect class="dg-card-bg" x="' + x + '" y="' + y + '" width="' + w + '" height="' + CARD_H + '" rx="18" fill="#ffffff" stroke="#ebe7e0" filter="url(#dg-shadow)"/>';
       /* 卡片标题：序号 + 配件名 + 数量 */
       s += '<rect x="' + (x + 14) + '" y="' + (y + 11) + '" width="36" height="22" rx="8" fill="#fff1e8"/>';

@@ -26,6 +26,8 @@
     expanded: {},
     matById: {},
     drawerMat: null,
+    drawerCtx: null,
+    drawerUndo: null,
     modal: null,
     importPlan: null,
     importFileName: '',
@@ -154,7 +156,14 @@
     }
     const m = state.materials.filter(function (x) { return x.id === ui.drawerMat; })[0];
     if (!m) { ui.drawerMat = null; drawerEl.classList.remove('open'); return; }
-    drawerEl.innerHTML = '<div class="drawer-panel">' + V.materialDrawer(state, m) + '</div>';
+    let ctx = ui.drawerCtx;
+    if (ctx) {
+      const prod = getProduct(ctx.productId);
+      const part = prod && (prod.components || []).filter(function (c) { return c.id === ctx.partId; })[0];
+      if (!prod || !part) { ui.drawerCtx = null; ui.drawerUndo = null; ctx = null; }
+    }
+    const drawerCtx = ctx ? Object.assign({}, ctx, { undo: ui.drawerUndo }) : null;
+    drawerEl.innerHTML = '<div class="drawer-panel">' + V.materialDrawer(state, m, drawerCtx) + '</div>';
     drawerEl.classList.add('open');
   }
 
@@ -907,7 +916,7 @@
   document.addEventListener('click', function (e) {
     const target = e.target;
     if (target === modalEl) { closeModal(); return; }
-    if (target === drawerEl) { ui.drawerMat = null; renderDrawer(); return; }
+    if (target === drawerEl) { ui.drawerMat = null; ui.drawerCtx = null; ui.drawerUndo = null; renderDrawer(); return; }
     const el = target.closest('[data-action]');
     if (!el) return;
     const action = el.getAttribute('data-action');
@@ -1189,10 +1198,67 @@
       case 'delete-product': deleteProduct(id); break;
       case 'save-new-part': addNewPart(el.getAttribute('data-parent')); break;
       case 'close-modal': closeModal(); break;
-      case 'open-material':
+      case 'open-material': {
+        const inDrawer = !!(el.closest && el.closest('.drawer-panel'));
+        const partId = el.getAttribute('data-part') || '';
+        if (partId) {
+          const prod = currentProduct();
+          const part = prod && (prod.components || []).filter(function (c) { return c.id === partId; })[0];
+          if (product && part) {
+            if (!ui.drawerCtx || ui.drawerCtx.partId !== partId) ui.drawerUndo = null;
+            ui.drawerCtx = { productId: prod.id, partId: partId };
+          }
+        } else if (!inDrawer) {
+          ui.drawerCtx = null;
+          ui.drawerUndo = null;
+        }
         ui.drawerMat = id;
         renderDrawer();
         break;
+      }
+      case 'diagram-apply-material': {
+        const prod = currentProduct();
+        const part = prod && (prod.components || []).filter(function (c) { return c.id === el.getAttribute('data-part'); })[0];
+        const mat = state.materials.filter(function (m) { return m.id === id; })[0];
+        if (prod && part && mat && part.materialId !== id) {
+          const prev = part.materialId || '';
+          part.materialId = id;
+          ui.drawerCtx = { productId: prod.id, partId: part.id };
+          ui.drawerUndo = { productId: prod.id, partId: part.id, fromId: prev, toId: id };
+          persist();
+          render();
+          toast('已替换为 ' + mat.name);
+        }
+        break;
+      }
+      case 'undo-diagram-material': {
+        const prod = currentProduct();
+        const part = prod && (prod.components || []).filter(function (c) { return c.id === el.getAttribute('data-part'); })[0];
+        const undo = ui.drawerUndo;
+        if (prod && part && undo && undo.partId === part.id) {
+          part.materialId = undo.fromId;
+          const name = (state.materials.filter(function (m) { return m.id === undo.fromId; })[0] || {}).name || '原材';
+          ui.drawerUndo = null;
+          persist();
+          render();
+          toast('已撤销替换，恢复 ' + name);
+        }
+        break;
+      }
+      case 'diagram-open-part': {
+        const prod = currentProduct();
+        const part = prod && (prod.components || []).filter(function (c) { return c.id === id; })[0];
+        if (prod && part) {
+          ui.selectedPart = part.id;
+          ui.prodView = 'structure';
+          ui.drawerMat = null;
+          ui.drawerCtx = null;
+          ui.drawerUndo = null;
+          render();
+          renderDrawer();
+        }
+        break;
+      }
       case 'diagram-part': {
         ui.selectedPart = id;
         ui.prodView = 'structure';
@@ -1219,6 +1285,8 @@
       }
       case 'close-drawer':
         ui.drawerMat = null;
+        ui.drawerCtx = null;
+        ui.drawerUndo = null;
         renderDrawer();
         break;
       case 'gen-schemes': generateSchemes(); break;
@@ -1246,6 +1314,8 @@
         ui.selectedPart = null;
         ui.expanded = {};
         ui.drawerMat = null;
+        ui.drawerCtx = null;
+        ui.drawerUndo = null;
         ui.schemeSwap = null;
         ui.importSwap = null;
         ui.afSwap = null;

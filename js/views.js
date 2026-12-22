@@ -418,8 +418,8 @@
       ? '按功能模块分组爆炸展开，可切换到配件视图'
       : '按配件逐个展开：每个配件一张结构卡，逐层展示系统层、部件层与材料层';
     const hint = mode === 'module'
-      ? '点击任意零部件或其标注，查看对应材料的牌号与力学性能。当前为「按功能模块」视图，可切换为「按配件逐个展开」。'
-      : '点击任意配件卡，查看对应材料的牌号与力学性能。每张卡按 系统层 → 部件层 → 材料层 展开；拆解图会随产品清单与材料绑定自动更新，部署时同步导出每个产品一张 SVG。';
+      ? '点击任意零部件或其标注，查看对应材料的牌号、力学性能与换材对比。当前为「按功能模块」视图，可切换为「按配件逐个展开」。'
+      : '点击任意配件卡，查看对应材料的牌号、力学性能与换材对比。每张卡按 系统层 → 部件层 → 材料层 展开；拆解图会随产品清单与材料绑定自动更新，部署时同步导出每个产品一张 SVG。';
     return '<section class="panel diagram-panel">' +
       '<div class="panel-head diagram-head">' +
       '<div><h3>产品拆解图</h3><p class="muted small">' + sub + '</p></div>' +
@@ -896,7 +896,41 @@
       (meta && meta.disclaimer ? '<p class="muted small std-disclaimer">' + esc(meta.disclaimer) + '</p>' : '');
   }
 
-  function materialDrawer(state, m) {
+  /* 拆解图部件材料抽屉：带入部件上下文时，展示换材对比与候选材料 */
+  function drawerCompareHTML(state, ctx, m) {
+    if (!ctx || !ctx.partId) return '';
+    const product = state.products.filter(function (p) { return p.id === ctx.productId; })[0];
+    const part = product && (product.components || []).filter(function (c) { return c.id === ctx.partId; })[0];
+    if (!part) return '';
+    const req = C.normalizeRequirement(part.requirement, part.role);
+    const cands = C.rankMaterials(C.candidateMaterials(state.materials, part).filter(function (c) { return c.id !== m.id; }), req, null).slice(0, 6);
+    const candBtns = cands.map(function (a) {
+      return '<button type="button" class="alt" data-action="open-material" data-id="' + esc(a.material.id) + '" data-part="' + esc(part.id) + '" title="点击对比：' + esc(a.material.name) + '">' +
+        (window.TDModel ? window.TDModel.swatchSVG(a.material, 18) : '') +
+        '<span>' + esc(a.material.name) + '</span><b>' + a.score + '</b></button>';
+    }).join('');
+    const undo = ctx.undo && ctx.undo.partId === part.id ? ctx.undo : null;
+    let actions = '';
+    if (part.materialId && m.id !== part.materialId) {
+      actions = '<div class="mc-actions"><button type="button" class="btn small primary" data-action="diagram-apply-material" data-id="' + esc(m.id) + '" data-part="' + esc(part.id) + '">应用替换到该部件</button>' +
+        '<button type="button" class="btn small ghost" data-action="diagram-open-part" data-id="' + esc(part.id) + '">在结构拆解中编辑</button></div>';
+    } else if (undo && undo.fromId && part.materialId === m.id) {
+      actions = '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="undo-diagram-material" data-part="' + esc(part.id) + '">↩ 撤销替换，恢复 ' + esc(materialName(state, undo.fromId)) + '</button></div>';
+    } else {
+      actions = '<div class="mc-actions"><button type="button" class="btn small ghost" data-action="diagram-open-part" data-id="' + esc(part.id) + '">在结构拆解中编辑</button></div>';
+    }
+    return '<div class="drawer-compare">' +
+      (candBtns ? '<div class="dc-cands"><span class="lbl">候选材料（点击对比）</span><div class="alts">' + candBtns + '</div></div>' : '') +
+      materialCompareHTML(state, part, m.id, null, {
+        title: '换材对比 · ' + part.name,
+        fromId: part.materialId || '',
+        shiftSuffix: '；点「应用替换到该部件」后立即更新拆解图。',
+        singleFoot: '点上方候选材料开始对比：并排查看优缺点、匹配分变化与 8 维能力差；应用后立即更新拆解图。',
+        actions: actions
+      }) + '</div>';
+  }
+
+  function materialDrawer(state, m, ctx) {
     if (!m) return '';
     const bars = C.DIMS.map(function (d) {
       return '<div class="bar-row"><span>' + d.label + '</span><div class="bar"><i style="width:' + (m.properties[d.key] / 5 * 100) + '%"></i></div><b>' + m.properties[d.key] + '</b></div>';
@@ -907,7 +941,7 @@
     return '<div class="drawer-head"><div class="drawer-title"><span class="mat-swatch-big">' + (window.TDModel ? window.TDModel.swatchSVG(m, 44) : '') + '</span>' +
       '<div><span class="chip cat">' + esc(m.family) + '</span><h2>' + esc(m.name) + '</h2></div></div>' +
       '<button class="icon-btn" data-action="close-drawer" aria-label="关闭">✕</button></div>' +
-      '<div class="drawer-body"><div class="radar-wrap">' + radarSvg(m) + '</div>' +
+      '<div class="drawer-body">' + drawerCompareHTML(state, ctx, m) + '<div class="radar-wrap">' + radarSvg(m) + '</div>' +
       '<div class="meta-chips"><span class="chip ghost">成本档：' + C.COST_TIER_LABEL[m.costTier] + '</span><span class="chip ghost">重量感：' + esc(m.weightFeel) + '</span></div>' +
       '<div class="bars">' + bars + '</div>' +
       standardsBlock(m) +

@@ -533,6 +533,11 @@ input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 .af-compare { margin-top: 14px; }
 .modal-card #np-compare { margin-top: 10px; }
 .modal-card #np-compare .mat-compare { margin-top: 0; }
+.drawer-compare { margin: 2px 0 14px; }
+.drawer-compare .mat-compare { margin-top: 0; }
+.drawer-compare .dc-cands { margin-bottom: 8px; }
+.drawer-compare .dc-cands .lbl { display: block; margin-bottom: 4px; font-size: 11.5px; color: var(--muted); }
+.drawer-compare .mc-actions { gap: 6px; flex-wrap: wrap; }
 
 /* ---------- 材料库 ---------- */
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }

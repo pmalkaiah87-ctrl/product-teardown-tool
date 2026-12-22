@@ -385,10 +385,28 @@ async function main() {
   await evaluate("document.querySelector('.diagram-svg .dg-part[data-action=\"open-material\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   check('点击拆解图部件打开材料抽屉', await waitFor("document.getElementById('drawer').classList.contains('open')"));
   check('拆解图抽屉展示牌号与力学性能', await waitFor("document.querySelector('.drawer').innerText.indexOf('牌号与力学性能') >= 0 && !!document.querySelector('.drawer .std-props') && document.querySelectorAll('.drawer .std-item').length >= 1"));
+  const dgPartId = await evaluate("document.querySelector('.diagram-svg .dg-part[data-action=\"open-material\"]').getAttribute('data-part')");
+  const dgCandName = await evaluate("document.querySelector('.drawer .drawer-compare .dc-cands .alt span').textContent");
+  const dgFromName = await evaluate("document.querySelector('.drawer-compare .mc-col.mc-from .mc-col-head b').textContent");
+  check('拆解图材料抽屉展示当前材料与候选对比入口', await waitFor("!!document.querySelector('.drawer .drawer-compare .mat-compare .mc-single') && document.querySelectorAll('.drawer .drawer-compare .dc-cands .alt').length >= 1"));
+  await evaluate("document.querySelector('.drawer .drawer-compare .dc-cands .alt').click()");
+  check('拆解图材料抽屉支持候选材料换材对比', await waitFor("document.querySelectorAll('.drawer .drawer-compare .mc-cols .mc-col').length === 2 && document.querySelectorAll('.drawer .drawer-compare .mc-dims .mc-dim-row').length === 8 && !!document.querySelector('.drawer .drawer-compare .mc-score') && !!document.querySelector('.drawer .drawer-compare [data-action=\"diagram-apply-material\"]')"));
+  await sleep(300);
+  await shotViewport('13-diagram-compare.png');
+  await evaluate("document.querySelector('.drawer .drawer-compare [data-action=\"diagram-apply-material\"]').click()");
+  await sleep(300);
+  check('拆解图应用替换后同步更新部件材料', await waitFor("!!document.querySelector('.drawer-compare [data-action=\"undo-diagram-material\"]') && document.querySelector('.diagram-svg .dg-part[data-part=\"" + dgPartId + "\"]').textContent.indexOf(" + JSON.stringify(dgCandName) + ") >= 0"));
+  await evaluate("document.querySelector('.drawer-compare [data-action=\"undo-diagram-material\"]').click()");
+  await sleep(250);
+  check('拆解图可撤销替换恢复原材', await evaluate("!!document.querySelector('.drawer-compare .mc-cols') && !document.querySelector('.drawer-compare [data-action=\"undo-diagram-material\"]') && document.querySelector('.diagram-svg .dg-part[data-part=\"" + dgPartId + "\"]').textContent.indexOf(" + JSON.stringify(dgFromName) + ") >= 0"));
   await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
   await waitFor("!document.getElementById('drawer').classList.contains('open')");
   await evaluate("document.querySelector('[data-action=\"diagram-mode\"][data-mode=\"module\"]').click()");
   check('拆解图可切换为按功能模块', await waitFor("document.querySelector('.diagram-svg').textContent.indexOf('按功能模块爆炸展开') >= 0"));
+  await evaluate("document.querySelector('.diagram-svg .dg-part[data-action=\"open-material\"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
+  check('功能模块拆解图同样支持换材对比', await waitFor("document.getElementById('drawer').classList.contains('open') && !!document.querySelector('.drawer .drawer-compare .mat-compare')"));
+  await evaluate("document.querySelector('[data-action=\"close-drawer\"]').click()");
+  await waitFor("!document.getElementById('drawer').classList.contains('open')");
   await evaluate("document.querySelector('[data-action=\"diagram-mode\"][data-mode=\"part\"]').click()");
   check('拆解图可切回按配件逐个展开', await waitFor("document.querySelector('.diagram-svg').textContent.indexOf('按配件逐个展开') >= 0"));
 
