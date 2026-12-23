@@ -1270,7 +1270,7 @@ main#app { max-width: none; padding: 0; margin: 0; }
 .flow-idx { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: #f2ece5; color: #8a6a4f; font-size: 11px; font-weight: 700; }
 .flow-basis { margin: 5px 0 8px; }
 .flow-table { font-size: 12px; }
-.flow-table th, .flow-table td { padding: 6px 8px; vertical-align: top; }
+.flow-table th, .flow-table td { padding: 6px 6px; vertical-align: top; }
 .flow-table td:first-child { white-space: nowrap; color: var(--muted); }
 .flow-summary { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 9px; }
 .flow-summary span { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 8px; border-radius: 8px; background: #fbfaf7; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
@@ -1285,6 +1285,18 @@ main#app { max-width: none; padding: 0; margin: 0; }
 .flow-care-col li { font-size: 11.5px; line-height: 1.55; color: #5f5a54; }
 .flow-care-col li b { color: var(--ink); font-weight: 600; }
 .flow-disclaimer { margin: 14px 0 0; line-height: 1.6; }
+.flow-head-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.flow-edit-hint { margin: 0 0 10px; }
+.flow-table td { vertical-align: middle; }
+.flow-input { width: 100%; min-width: 72px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font: inherit; font-size: 11.5px; line-height: 1.35; transition: border-color .15s, box-shadow .15s; }
+.flow-input::placeholder { color: #a8a29e; }
+.flow-input:hover { border-color: #d6c7b2; }
+.flow-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 107, 53, .12); }
+.flow-input.actual { border-color: #f59e0b; background: #fffbeb; color: #78350f; font-weight: 600; }
+.flow-input.flow-equip { min-width: 96px; }
+.flow-input.flow-num { width: 96px; min-width: 90px; font-size: 10.5px; }
+.flow-table tr.is-actual td:first-child { color: #b45309; font-weight: 600; }
+.chip.actual { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
 @media (max-width: 900px) {
   .flow-grid { grid-template-columns: 1fr; }
   .flow-care { grid-template-columns: 1fr; }

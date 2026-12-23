@@ -881,6 +881,14 @@
       hoursHigh: p.hours[1],
       yieldLow: p.yield[0],
       yieldHigh: p.yield[1],
+      reference: {
+        equipment: p.equip,
+        hoursLow: p.hours[0],
+        hoursHigh: p.hours[1],
+        yieldLow: p.yield[0],
+        yieldHigh: p.yield[1]
+      },
+      actual: { equipment: false, hours: false, yield: false },
       estimate: true
     };
   }
@@ -1077,11 +1085,13 @@
       if (bottleneck && bottleneck.hoursHigh > 0) {
         const cap = Math.floor(8 / bottleneck.hoursHigh * bottleneck.yieldLow / 100);
         const pct = summary.unitHoursHigh > 0 ? Math.round(bottleneck.hoursHigh / summary.unitHoursHigh * 100) : 0;
-        risks.push('设备瓶颈：' + bottleneck.step + '·' + bottleneck.method + '（' + bottleneck.equipment + '）工时上限 ' + roundFlow(bottleneck.hoursHigh, 3) + ' h/件（参考区间），约占单件工时上限的 ' + pct + '%，单工位 8h 班估算约 ' + cap + ' 件/班。');
+        const bActual = !!(bottleneck.actual && bottleneck.actual.hours);
+        risks.push('设备瓶颈：' + bottleneck.step + '·' + bottleneck.method + '（' + bottleneck.equipment + '）' + (bActual ? '工时 ' : '工时上限 ') + roundFlow(bottleneck.hoursHigh, 3) + ' h/件（' + (bActual ? '实际值' : '参考区间') + '），约占单件工时上限的 ' + pct + '%，单工位 8h 班估算约 ' + cap + ' 件/班。');
       }
       const worst = steps.reduce(function (a, b) { return b.yieldLow < (a ? a.yieldLow : 101) ? b : a; }, null);
       if (worst && worst.yieldLow < 98) {
-        risks.push('返工风险：' + worst.step + '·' + worst.method + ' 参考良率下限 ' + worst.yieldLow + '%，整条路线累计良率下限 ' + summary.yieldLow + '%、投料系数上限 ' + summary.inputFactorHigh + ' 倍；需预留补料与返工工时，返工可能波及前后工序。');
+        const wActual = !!(worst.actual && worst.actual.yield);
+        risks.push('返工风险：' + worst.step + '·' + worst.method + ' ' + (wActual ? '实际良率 ' : '参考良率下限 ') + worst.yieldLow + '%，整条路线累计良率下限 ' + summary.yieldLow + '%、投料系数上限 ' + summary.inputFactorHigh + ' 倍；需预留补料与返工工时，返工可能波及前后工序。');
       }
       const methodRisks = steps.filter(function (s) { return PROCESS_CARE[s.method] && PROCESS_CARE[s.method].risk; })
         .map(function (s) { return { step: s, score: (100 - s.yieldLow) * 2 + s.hoursHigh * 100 }; })
@@ -1098,7 +1108,7 @@
     if (summary.qty >= 4) {
       risks.push('批量放大：每台 ×' + summary.qty + ' 件，单件工时与良率波动会按件数放大到整台成本与产能，建议做工序平衡与批量抽检。');
     }
-    if (summary.hasManual) {
+    if (summary.hasManual && !summary.hasActual) {
       risks.push('当前沿用已录入工艺链，设备、工时与良率仍为参考区间，需用实际产线或供应商数据校准。');
     }
     if (!risks.length) {
@@ -1117,6 +1127,33 @@
       if (s.note) step.note = s.note;
       step.manual = !!s.manual;
       return step;
+    });
+    const rawOverrides = p.flowOverrides;
+    const overrides = (rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)) ? rawOverrides : {};
+    let hasActual = false;
+    steps.forEach(function (s) {
+      const ov = overrides[s.step + '|' + s.method];
+      if (!ov || typeof ov !== 'object') return;
+      if (typeof ov.equipment === 'string' && ov.equipment.trim()) {
+        s.equipment = ov.equipment.trim();
+        s.actual.equipment = true;
+        hasActual = true;
+      }
+      const h = Number(ov.hours);
+      if (ov.hours !== '' && ov.hours != null && isFinite(h) && h >= 0) {
+        s.hoursLow = roundFlow(h, 4);
+        s.hoursHigh = roundFlow(h, 4);
+        s.actual.hours = true;
+        hasActual = true;
+      }
+      const y = Number(ov.yield);
+      if (ov.yield !== '' && ov.yield != null && isFinite(y)) {
+        const yy = Math.max(0, Math.min(100, roundFlow(y, 2)));
+        s.yieldLow = yy;
+        s.yieldHigh = yy;
+        s.actual.yield = true;
+        hasActual = true;
+      }
     });
     let unitHoursLow = 0;
     let unitHoursHigh = 0;
@@ -1143,10 +1180,12 @@
       yieldLow: roundFlow(yieldLow * 100, 1),
       inputFactorHigh: roundFlow(1 / (yieldLow || 1), 2),
       qty: qty,
-      hasManual: hasManual
+      hasManual: hasManual,
+      hasActual: hasActual
     });
     return {
       estimate: true,
+      hasActual: hasActual,
       steps: steps,
       basis: basis,
       qty: qty,

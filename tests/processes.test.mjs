@@ -114,6 +114,44 @@ test('自动工艺规则覆盖塑料外观件、标准件与手工工艺链优�
   assert.equal(manual.steps[1].method, '缝制');
 });
 
+test('工艺流程设备、工时、良率可改为实际值并自动重算产能与人工成本', () => {
+  const part = { id: 'x', kind: 'part', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 2, materialId: 'steel-q235', process: [] };
+  const mat = matById.get('steel-q235');
+  const base = core.autoProcessRoute(part, mat);
+  assert.equal(base.hasActual, false);
+  const weld = base.steps.filter((s) => s.step === '连接' && s.method === '焊接')[0];
+  assert.ok(weld && weld.reference && weld.reference.equipment === weld.equipment, '未改造前参考值应等于当前值');
+
+  part.flowOverrides = { '连接|焊接': { equipment: '机器人焊接站', hours: 0.1, yield: 90 } };
+  const route = core.autoProcessRoute(part, mat);
+  assert.equal(route.hasActual, true);
+  const s = route.steps.filter((x) => x.step === '连接' && x.method === '焊接')[0];
+  assert.equal(s.equipment, '机器人焊接站');
+  assert.equal(s.hoursLow, 0.1);
+  assert.equal(s.hoursHigh, 0.1);
+  assert.equal(s.yieldLow, 90);
+  assert.equal(s.yieldHigh, 90);
+  assert.deepEqual(s.actual, { equipment: true, hours: true, yield: true });
+  assert.equal(s.reference.equipment, weld.reference.equipment);
+  assert.equal(s.reference.hoursHigh, weld.reference.hoursHigh);
+
+  assert.ok(route.unitHoursHigh < base.unitHoursHigh, '实际工时 0.1 应低于参考上限');
+  assert.ok(Math.abs(route.laborCostHigh - route.unitHoursHigh * 45) < 0.02, '人工成本应随工时重算');
+  assert.ok(Math.abs(route.laborCostLow - route.unitHoursLow * 45) < 0.02);
+  assert.ok(Math.abs(route.productHoursHigh - route.unitHoursHigh * route.qty) < 0.01, '每台工时应按数量重算');
+  const expectedYieldLow = Math.round(route.steps.reduce((p, x) => p * x.yieldLow / 100, 1) * 1000) / 10;
+  assert.ok(Math.abs(route.yieldLow - expectedYieldLow) < 0.11, '累计良率应按新良率重算');
+  assert.equal(route.capacityLow, Math.floor(8 / route.unitHoursHigh * route.yieldLow / 100), '产能应按新工时与良率重算');
+  assert.ok(route.risks.some((r) => r.indexOf('设备瓶颈') >= 0 && r.indexOf('实际值') >= 0), '设备瓶颈应标注实际工时');
+  assert.ok(route.risks.some((r) => r.indexOf('返工风险') >= 0 && r.indexOf('实际良率') >= 0), '返工风险应标注实际良率');
+
+  part.flowOverrides = { '连接|焊接': { equipment: '', hours: -1, yield: 150 } };
+  const invalid = core.autoProcessRoute(part, mat);
+  assert.equal(invalid.hasActual, true, '良率 150 会按 100 处理，负工时与空设备被忽略');
+  assert.equal(invalid.steps.filter((x) => x.step === '连接' && x.method === '焊接')[0].equipment, weld.reference.equipment);
+  assert.equal(invalid.steps.filter((x) => x.step === '连接' && x.method === '焊接')[0].yieldHigh, 100);
+});
+
 test('PROCESS_PARAMS 覆盖 PROCESS_LIBRARY 的全部方法', () => {
   const methods = core.PROCESS_LIBRARY.reduce((arr, s) => arr.concat(s.methods), []);
   assert.equal(methods.length, 27);

@@ -346,6 +346,49 @@
     render();
   }
 
+  /* 工艺流程：把设备 / 工时 / 良率改为实际值并按实际值重算路线 */
+  function updateFlowActual(input) {
+    const product = currentProduct();
+    if (!product || !input) return;
+    const partId = input.getAttribute('data-part');
+    const part = product.components.filter(function (c) { return c.id === partId; })[0];
+    if (!part) return;
+    const field = input.getAttribute('data-flow-field');
+    const step = input.getAttribute('data-step') || '';
+    const method = input.getAttribute('data-method') || '';
+    const key = step + '|' + method;
+    const mat = state.materials.filter(function (m) { return m.id === part.materialId; })[0];
+    const base = C.autoProcessRoute(Object.assign({}, part, { flowOverrides: {} }), mat);
+    const baseStep = base.steps.filter(function (s) { return s.step === step && s.method === method; })[0];
+    if (!part.flowOverrides || typeof part.flowOverrides !== 'object' || Array.isArray(part.flowOverrides)) part.flowOverrides = {};
+    const cur = Object.assign({}, part.flowOverrides[key] || {});
+    const raw = String(input.value == null ? '' : input.value).trim();
+    if (field === 'equipment') {
+      if (!raw || (baseStep && raw === baseStep.equipment)) delete cur.equipment;
+      else cur.equipment = raw;
+    } else if (field === 'hours') {
+      if (!raw) delete cur.hours;
+      else {
+        const n = Number(raw);
+        if (!isFinite(n) || n < 0) { toast('工时需为不小于 0 的数字'); render(); return; }
+        cur.hours = Math.round(n * 10000) / 10000;
+      }
+    } else if (field === 'yield') {
+      if (!raw) delete cur.yield;
+      else {
+        const n = Number(raw);
+        if (!isFinite(n) || n < 0 || n > 100) { toast('良率需在 0–100 之间'); render(); return; }
+        cur.yield = Math.round(n * 100) / 100;
+      }
+    }
+    if (Object.keys(cur).length) part.flowOverrides[key] = cur;
+    else delete part.flowOverrides[key];
+    if (!Object.keys(part.flowOverrides).length) delete part.flowOverrides;
+    persist();
+    render();
+    toast('已更新实际值，已重算产能与人工成本');
+  }
+
   function removePart(id) {
     const product = currentProduct();
     if (!product) return;
@@ -1078,6 +1121,17 @@
         ui.prodView = 'structure';
         render();
         break;
+      case 'flow-reset': {
+        const product = currentProduct();
+        const part = product && product.components.filter(function (c) { return c.id === el.getAttribute('data-part'); })[0];
+        if (part) {
+          delete part.flowOverrides;
+          persist();
+          render();
+          toast('已恢复参考区间');
+        }
+        break;
+      }
       case 'step-add': {
         const rows = document.getElementById('proc-rows');
         if (!rows) break;
@@ -1445,6 +1499,11 @@
   });
 
   document.addEventListener('change', function (e) {
+    const flowInput = e.target.closest && e.target.closest('[data-flow-field]');
+    if (flowInput) {
+      updateFlowActual(flowInput);
+      return;
+    }
     const stepSel = e.target.closest && e.target.closest('[data-proc-step]');
     if (stepSel) {
       const row = stepSel.closest('.proc-row');
