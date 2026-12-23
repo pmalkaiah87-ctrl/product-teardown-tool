@@ -682,6 +682,28 @@
     return Math.round(w * (Number(part.qty) || 1) * price * PROCESS_MULTIPLIER * 100) / 100;
   }
 
+  /* 部件人民币参考价明细：把件重、数量、材料单价与制造系数拆开，便于核对口径 */
+  function partCostCNYBreakdown(part, material) {
+    if (!part || !material || material.marketPriceCNY == null) return null;
+    const price = Number(material.marketPriceCNY);
+    if (!isFinite(price) || price <= 0) return null;
+    const weightKg = entryWeightKg(part, material);
+    if (!weightKg) return null;
+    const qty = Number(part.qty) || 1;
+    const totalWeightKg = Math.round(weightKg * qty * 1000) / 1000;
+    const materialCostCNY = Math.round(weightKg * qty * price * 100) / 100;
+    const cost = Math.round(weightKg * qty * price * PROCESS_MULTIPLIER * 100) / 100;
+    return {
+      unitPrice: price,
+      weightKg: Math.round(weightKg * 1000) / 1000,
+      qty: qty,
+      totalWeightKg: totalWeightKg,
+      materialCostCNY: materialCostCNY,
+      processMultiplier: PROCESS_MULTIPLIER,
+      cost: cost
+    };
+  }
+
   function partCostRangeCNY(part, material) {
     const mid = partCostCNY(part, material);
     if (mid == null) return null;
@@ -1177,6 +1199,7 @@
     partCostRange: partCostRange,
     schemeCostRange: schemeCostRange,
     partCostCNY: partCostCNY,
+    partCostCNYBreakdown: partCostCNYBreakdown,
     partCostRangeCNY: partCostRangeCNY,
     functionCostCNY: functionCostCNY,
     schemeCostRangeCNY: schemeCostRangeCNY,

@@ -884,6 +884,31 @@ input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 .mc-cost-line em.mc-down { color: #b91c1c; }
 .mc-cost-line em.mc-same { color: var(--muted); }
 .cmp-price { display: block; margin-top: 3px; font-size: 10.5px; color: #b45309; font-weight: 600; white-space: nowrap; }
+.cny-breakdown {
+  margin: 8px 0 4px;
+  padding: 9px 10px;
+  border: 1px solid #f1e2d2;
+  border-radius: 10px;
+  background: #fffdf9;
+  font-size: 11px;
+  color: #4b5563;
+}
+.cny-bd-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cny-bd-head b { color: #7c2d12; font-size: 11.5px; }
+.cny-bd-head span { color: var(--muted); font-size: 10px; }
+.cny-bd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin: 6px 0; }
+.cny-bd-grid > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.cny-bd-grid i { font-style: normal; color: var(--muted); font-size: 10px; }
+.cny-bd-grid b { font-weight: 700; color: #374151; font-variant-numeric: tabular-nums; }
+.cny-bd-formula { padding-top: 5px; border-top: 1px dashed #eadbcb; color: #374151; font-size: 10.5px; line-height: 1.5; word-break: break-word; font-variant-numeric: tabular-nums; }
+.cny-bd-formula strong { color: #b45309; font-size: 12px; }
+.cny-bd-sub { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.cny-mini { display: block; margin-top: 1px; font-size: 9.5px; line-height: 1.35; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.cmp-bd { display: block; margin-top: 1px; font-size: 9.5px; line-height: 1.35; color: var(--muted); white-space: nowrap; }
+.mc-breakdown { margin: 2px 0 4px; padding: 5px 8px; border-radius: 8px; background: #fbf8f3; border: 1px dashed #eadbcb; font-size: 10.5px; color: #6b7280; display: flex; flex-direction: column; gap: 2px; }
+.mc-bd-row { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.mc-bd-tag { flex: none; font-size: 10px; font-weight: 700; color: #7c2d12; background: #fff1e8; border-radius: 4px; padding: 0 4px; }
+.fn-part-bd { font-size: 9.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 
 /* 材料示例图与 BOM 导入 */
 .swatch { display: inline-flex; width: 20px; height: 20px; border-radius: 5px; overflow: hidden; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .3); }

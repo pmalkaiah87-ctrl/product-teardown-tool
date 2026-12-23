@@ -21,7 +21,7 @@
   const MODULE_HEAD = 58;
   const ROW_H = 60;
   const MODULE_BOTTOM = 14;
-  const CARD_H = 220;
+  const CARD_H = 238;
   const CARD_GAP = 18;
   const TIMES = '×';
 
@@ -57,6 +57,17 @@
     if (n == null || !isFinite(Number(n))) return '';
     const v = Math.round(Number(n) * 10) / 10;
     return '¥' + v.toLocaleString('zh-CN', { maximumFractionDigits: 1, minimumFractionDigits: 0 });
+  }
+
+  function kgShort(n) {
+    if (n == null || !isFinite(Number(n))) return '';
+    const v = Math.round(Number(n) * 100) / 100;
+    return v.toLocaleString('zh-CN', { maximumFractionDigits: 2, minimumFractionDigits: 0 }) + 'kg';
+  }
+
+  function cnyBreakdownShort(b) {
+    if (!b) return '';
+    return kgShort(b.weightKg) + ' × ' + b.qty + ' × ' + cnyShort(b.unitPrice) + '/kg × ' + b.processMultiplier + ' = ' + cnyShort(b.cost);
   }
 
   function bucketLabel(name) {
@@ -299,6 +310,7 @@
           family: family,
           marketPriceCNY: mat && mat.marketPriceCNY != null ? Number(mat.marketPriceCNY) : null,
           cnyCost: mat && C && typeof C.partCostCNY === 'function' ? C.partCostCNY(c, mat) : null,
+          cnyBreakdown: mat && C && typeof C.partCostCNYBreakdown === 'function' ? C.partCostCNYBreakdown(c, mat) : null,
           gradeCount: grades.length,
           grades: grades,
           gradeText: gradeSummary(grades),
@@ -482,7 +494,7 @@
         const labelW = w - 158 - 16;
         const labelY = cy - 22;
         s += '<g class="dg-part' + (p.materialId ? '' : ' unbound') + '" data-action="' + action + '" data-id="' + esc(idAttr) + '" data-part="' + esc(p.id) + '" tabindex="0" role="button" aria-label="' + esc(p.name + '，' + p.materialName) + '">';
-        s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
+        s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.cnyBreakdown ? ' · 人民币明细：' + cnyBreakdownShort(p.cnyBreakdown) : '') + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
         s += glyph(gx, cy, p, p.index);
         /* connector to label */
         s += '<line x1="' + (gx + 33) + '" y1="' + cy + '" x2="' + labelX + '" y2="' + cy + '" stroke="' + st.stroke + '" stroke-width="1" opacity="0.35"/>';
@@ -492,8 +504,9 @@
         s += '<text x="' + (labelX + 20) + '" y="' + (cy + 3.5) + '" text-anchor="middle" font-size="9.5" font-weight="800" fill="#c2410c">' + p.index + '</text>';
         s += '<text class="dg-name" x="' + (labelX + 38) + '" y="' + (cy - 4) + '" font-size="12.5" font-weight="700" fill="#1f2937">' + esc(trunc(p.name, 21)) + '</text>';
         s += '<circle cx="' + (labelX + 41) + '" cy="' + (cy + 10.5) + '" r="3" fill="' + st.stroke + '"/>';
-        const matLabel = p.materialName + ' · ' + p.family + (p.marketPriceCNY != null ? ' · ' + cnyShort(p.marketPriceCNY) + '/kg' : '');
-        s += '<text x="' + (labelX + 49) + '" y="' + (cy + 14) + '" font-size="10.5" fill="#6b7280">' + esc(trunc(matLabel, 30)) + '</text>';
+        const matLabel = p.materialName + ' · ' + p.family + (p.marketPriceCNY != null ? ' · ' + cnyShort(p.marketPriceCNY) + '/kg' : '') +
+          (p.cnyCost != null ? ' · 件≈' + cnyShort(p.cnyCost) : '');
+        s += '<text x="' + (labelX + 49) + '" y="' + (cy + 14) + '" font-size="10.5" fill="#6b7280">' + esc(trunc(matLabel, 36)) + '</text>';
         if (Number(p.qty) > 1) s += '<text x="' + (labelX + labelW - 12) + '" y="' + (cy - 5) + '" text-anchor="end" font-size="10.5" font-weight="600" fill="#9ca3af">' + esc(TIMES + p.qty) + '</text>';
         if (p.materialId && p.gradeCount > 0) s += '<text x="' + (labelX + labelW - 12) + '" y="' + (cy + 14) + '" text-anchor="end" font-size="9.5" fill="#b45309">牌号 ' + p.gradeCount + '</text>';
         else if (!p.materialId) s += '<text x="' + (labelX + labelW - 12) + '" y="' + (cy + 14) + '" text-anchor="end" font-size="9.5" fill="#b45309">点击绑定</text>';
@@ -582,9 +595,12 @@
       const matPriceLine = p.materialName + ' · ' + p.family +
         (p.marketPriceCNY != null ? ' · ' + cnyShort(p.marketPriceCNY) + '/kg' : '') +
         (p.cnyCost != null ? ' · 件≈' + cnyShort(p.cnyCost) : '');
+      const priceDetailLine = p.cnyBreakdown
+        ? '价格明细：' + cnyBreakdownShort(p.cnyBreakdown)
+        : '价格明细：缺少件重或材料单价';
       const processLine = '工艺：' + (p.processText || '待补充');
       s += '<g class="dg-part dg-part-card' + (p.materialId ? '' : ' unbound') + '" data-action="' + action + '" data-id="' + esc(idAttr) + '" data-part="' + esc(p.id) + '" data-module="' + esc(p.moduleId) + '" tabindex="0" role="button" aria-label="' + esc(p.name + '，' + p.materialName) + '">';
-      s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
+      s += '<title>' + esc(p.name + ' · ' + p.materialName + '（' + p.family + '）' + (p.cnyBreakdown ? ' · 人民币明细：' + cnyBreakdownShort(p.cnyBreakdown) : '') + (p.materialId ? ' · 点击查看牌号、力学性能与换材对比' : ' · 尚未绑定材料')) + '</title>';
       s += '<rect class="dg-card-bg" x="' + x + '" y="' + y + '" width="' + w + '" height="' + CARD_H + '" rx="18" fill="#ffffff" stroke="#ebe7e0" filter="url(#dg-shadow)"/>';
       /* 卡片标题：序号 + 配件名 + 数量 */
       s += '<rect x="' + (x + 14) + '" y="' + (y + 11) + '" width="36" height="22" rx="8" fill="#fff1e8"/>';
@@ -622,6 +638,7 @@
       else if (!p.materialId) s += '<text x="' + (x + w - 14) + '" y="' + (y + 172) + '" text-anchor="end" font-size="10" fill="#b45309">点击绑定</text>';
       s += '<text x="' + (x + 84) + '" y="' + (y + 191) + '" font-size="10.5" fill="#4b5563">' + esc(trunc(gradeLine, 42)) + '</text>';
       s += '<text x="' + (x + 84) + '" y="' + (y + 207) + '" font-size="10.5" fill="#6b7280">' + esc(trunc(materialNote, 42)) + '</text>';
+      s += '<text x="' + (x + 84) + '" y="' + (y + 223) + '" font-size="10.5" fill="#b45309">' + esc(trunc(priceDetailLine, 48)) + '</text>';
       s += '</g>';
     });
     s += '</svg>';

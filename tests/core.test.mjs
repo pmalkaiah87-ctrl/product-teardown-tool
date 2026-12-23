@@ -332,6 +332,16 @@ test('人民币市面参考价：材料单价、部件估算与方案合计', ()
   const wpPart = wp.components.find((c) => c.id === 'wp-p1');
   const q235 = byId.get('steel-q235');
   assert.ok(Math.abs(core.partCostCNY(wpPart, q235) - 41.86) < 0.01, 'wp-p1 × Q235 人民币估算');
+  const bd = core.partCostCNYBreakdown(wpPart, q235);
+  assert.equal(bd.weightKg, 6.5, '明细件重');
+  assert.equal(bd.qty, 1, '明细数量');
+  assert.equal(bd.unitPrice, 4.6, '明细单价');
+  assert.equal(bd.totalWeightKg, 6.5, '明细总重');
+  assert.equal(bd.materialCostCNY, 29.9, '明细材料费');
+  assert.equal(bd.processMultiplier, 1.4, '明细制造系数');
+  assert.equal(bd.cost, 41.86, '明细合计');
+  assert.equal(core.partCostCNYBreakdown({ id: 'x', qty: 2, weightKg: 2 }, q235).totalWeightKg, 4, '数量计入总重');
+  assert.equal(core.partCostCNYBreakdown({ id: 'x', qty: 1 }, q235), null, '无件重无明细');
   assert.equal(core.partCostCNY({ id: 'x', qty: 1 }, q235), null, '无件重部件不应伪造人民币成本');
   assert.equal(core.partCostCNY({ id: 'x', qty: 1, weightKg: 1 }, { marketPriceCNY: null }), null, '无市面价不应伪造人民币成本');
   const one = core.schemeCostRangeCNY(wp, { entries: [{ componentId: 'wp-p1', materialId: 'steel-q235' }] }, materials);

@@ -157,13 +157,14 @@
     const score = mat ? C.scoreMaterial(C.normalizeRequirement(comp.requirement, comp.role), mat.properties, null).score : null;
     const cny = mat ? C.partCostCNY(comp, mat) : null;
     const cnyLabel = cny != null ? fmtCNY(cny) : (mat && mat.marketPriceCNY != null ? fmtCNY(mat.marketPriceCNY) + '/kg' : '');
+    const cnyTitle = cnyBreakdownTitle(comp, mat) || (cny != null ? '按国内市面参考价估算的部件材料成本（含 1.4 制造系数）' : '材料国内市面参考价（元/千克）');
     const sel = ui.selectedPart === comp.id;
     return '<div class="tree-row part' + (sel ? ' selected' : '') + '" style="padding-left:' + (8 + depth * 16 + 18) + 'px" data-action="select-part" data-id="' + comp.id + '">' +
       '<span class="dot"></span>' +
       '<span class="node-name">' + esc(comp.name) + '</span>' +
       '<span class="chip role">' + esc(comp.role) + '</span>' +
       '<span class="mat-name' + (mat ? '' : ' empty') + '">' + (mat ? esc(mat.name) : '未绑定') + '</span>' +
-      (cnyLabel ? '<span class="tree-price" title="' + (cny != null ? '按国内市面参考价估算的部件材料成本（含 1.4 制造系数）' : '材料国内市面参考价（元/千克）') + '">' + cnyLabel + '</span>' : '') +
+      (cnyLabel ? '<span class="tree-price" title="' + esc(cnyTitle) + '">' + cnyLabel + '</span>' : '') +
       scoreChip(score) +
       '</div>';
   }
@@ -227,6 +228,8 @@
         if (r) s += '<p class="muted small">巴西采购成本区间：R$ ' + r.low + ' – ' + r.high + '（按 ' + esc(mat.name) + '）</p>';
         if (rc) s += '<p class="muted small">国内市面材料参考：' + fmtCNY(rc.low) + ' – ' + fmtCNY(rc.high) + '（含 1.4 制造系数）</p>';
         if (mat.marketPriceCNY != null) s += '<p class="muted small price-note">材料市面参考价：' + fmtCNY(mat.marketPriceCNY) + '/kg（人民币，参考）</p>';
+        const bd = cnyBreakdownHTML(part, mat);
+        s += bd || '<p class="muted small price-note">缺少件重或材料单价，暂时无法拆分人民币明细。</p>';
         return s;
       })() : '') +
       '</div></div>' +
@@ -320,6 +323,8 @@
     const unitB = to.marketPriceCNY;
     const partCostA = part ? C.partCostCNY(part, from) : null;
     const partCostB = part ? C.partCostCNY(part, to) : null;
+    const bdA = part ? cnyBreakdownOf(part, from) : null;
+    const bdB = part ? cnyBreakdownOf(part, to) : null;
     let costHTML = '';
     if (unitA != null && unitB != null) {
       const d = Math.round((Number(unitB) - Number(unitA)) * 10) / 10;
@@ -330,6 +335,12 @@
       const d = Math.round((partCostB - partCostA) * 10) / 10;
       costHTML += '<div class="mc-cost-line"><span>部件材料参考成本：' + fmtCNY(partCostA) + ' → ' + fmtCNY(partCostB) + '</span>' +
         '<em class="' + costCls(d) + '">' + moneyDelta(d) + '</em></div>';
+    }
+    if (bdA || bdB) {
+      costHTML += '<div class="mc-breakdown">' +
+        (bdA ? '<div class="mc-bd-row"><span class="mc-bd-tag">替换前</span><span>' + esc(cnyFormulaShort(bdA)) + '</span></div>' : '') +
+        (bdB ? '<div class="mc-bd-row"><span class="mc-bd-tag">替换后</span><span>' + esc(cnyFormulaShort(bdB)) + '</span></div>' : '') +
+        '</div>';
     }
     const dimRows = cmp.dims.map(function (d) {
       const dCls = d.delta > 0 ? 'mc-up' : d.delta < 0 ? 'mc-down' : 'mc-same';
@@ -493,7 +504,9 @@
         const m = ui.matById[c.materialId];
         const cost = Math.round(C.partCost(p, pid, state.materials));
         const cny = m ? C.partCostCNY(c, m) : null;
-        return '<span class="fn-part"><b>' + esc(c.name) + '</b><em>' + esc(m ? m.name : '未绑定') + '</em><i>R$ ' + (isFinite(cost) ? cost : 0) + (cny != null ? ' · ' + fmtCNY(cny) : '') + '</i></span>';
+        const bd = cnyBreakdownOf(c, m);
+        return '<span class="fn-part" title="' + esc(cnyBreakdownTitle(c, m)) + '"><b>' + esc(c.name) + '</b><em>' + esc(m ? m.name : '未绑定') + '</em><i>R$ ' + (isFinite(cost) ? cost : 0) + (cny != null ? ' · ' + fmtCNY(cny) : '') + '</i>' +
+          (bd ? '<small class="fn-part-bd">' + esc(cnyFormulaCompact(bd)) + '</small>' : '') + '</span>';
       }).join('');
       const total = C.functionCost(p, fn, state.materials);
       const totalCNY = C.functionCostCNY(p, fn, state.materials);
@@ -531,13 +544,15 @@
       }).join('');
       const cost = Math.round(C.partCost(p, c.id, state.materials));
       const cny = m ? C.partCostCNY(c, m) : null;
+      const bd = cnyBreakdownOf(c, m);
       return '<tr data-action="proc-edit" data-id="' + esc(c.id) + '" tabindex="0">' +
         '<td><b>' + esc(c.name) + '</b></td>' +
         '<td>' + esc(m ? m.name : '—') + '</td>' +
         '<td>' + esc(c.layer || (c.role === '包装' ? '包装' : '零件')) + '</td>' +
         '<td>' + esc(c.connection || '—') + '</td>' +
         '<td class="proc-chain">' + (steps || '<span class="muted small">未录入</span>') + '</td>' +
-        '<td>R$ ' + cost + '</td><td>' + (cny != null ? fmtCNY(cny) : '—') + '</td></tr>';
+        '<td>R$ ' + cost + '</td><td title="' + esc(cnyBreakdownTitle(c, m)) + '">' + (cny != null ? fmtCNY(cny) : '—') +
+        (bd ? '<div class="cny-mini">' + esc(cnyFormulaCompact(bd)) + '</div>' : '') + '</td></tr>';
     }).join('');
     return '<div class="fn-toolbar"><span class="muted small">点任意行在「结构拆解」里打开该部件，编辑工艺链与连接方式。</span></div>' +
       '<section class="panel"><div class="table-wrap"><table class="data-table proc-table"><thead><tr><th>部件</th><th>材料</th><th>层</th><th>连接</th><th>工艺链</th><th>材料成本</th><th>市面参考（¥）</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="muted">还没有部件</td></tr>') + '</tbody></table></div></section>';
@@ -781,10 +796,12 @@
       const cand = C.candidateMaterials(state.materials, part);
       const m = matById[e.materialId];
       const cny = m ? C.partCostCNY(part, m) : null;
+      const bd = cnyBreakdownOf(part, m);
       return '<tr><td>' + esc(part.name) + '</td>' +
         '<td><select class="inline-select" data-action="swap-material" data-component="' + e.componentId + '" data-tier="' + scheme.tier + '">' + materialOptions(cand, e.materialId) + '</select></td>' +
         '<td>' + scoreChip(e.score) + '</td>' +
-        '<td class="scheme-cny-cell" title="' + (cny != null ? '按国内市面参考价估算的部件材料成本' : '材料国内市面参考价（元/千克）') + '">' + (cny != null ? fmtCNY(cny) : (m && m.marketPriceCNY != null ? fmtCNY(m.marketPriceCNY) + '/kg' : '—')) + '</td></tr>';
+        '<td class="scheme-cny-cell" title="' + esc(cnyBreakdownTitle(part, m) || (cny != null ? '按国内市面参考价估算的部件材料成本' : '材料国内市面参考价（元/千克）')) + '">' + (cny != null ? fmtCNY(cny) : (m && m.marketPriceCNY != null ? fmtCNY(m.marketPriceCNY) + '/kg' : '—')) +
+        (bd ? '<span class="cny-mini">' + esc(cnyFormulaCompact(bd)) + '</span>' : '') + '</td></tr>';
     }).join('');
     const risks = (scheme.risks || []).map(function (r) { return '<li class="risk">' + esc(r.text) + '</li>'; }).join('');
     const assumes = (scheme.assumptions || []).map(function (a) { return '<li class="assume">' + esc(a.label) + '：' + esc(a.note) + '</li>'; }).join('');
@@ -1073,8 +1090,10 @@
         const m = matById[e.materialId];
         const diff = s !== base && e.materialId !== bm;
         const cny = m ? C.partCostCNY(part, m) : null;
+        const bd = cnyBreakdownOf(part, m);
         return '<td class="cmp-cell' + (diff ? ' diff' : '') + '"><span class="cmp-inner"><span class="cmp-mat">' + esc(m ? m.name : e.materialId) + '</span>' + scoreChip(e.score) + '</span>' +
-          (cny != null ? '<span class="cmp-price">' + fmtCNY(cny) + '/件</span>' : (m && m.marketPriceCNY != null ? '<span class="cmp-price">' + fmtCNY(m.marketPriceCNY) + '/kg</span>' : '')) + '</td>';
+          (cny != null ? '<span class="cmp-price" title="' + esc(cnyBreakdownTitle(part, m)) + '">' + fmtCNY(cny) + '/件</span>' : (m && m.marketPriceCNY != null ? '<span class="cmp-price">' + fmtCNY(m.marketPriceCNY) + '/kg</span>' : '')) +
+          (bd && cny != null ? '<span class="cmp-bd">' + esc(cnyFormulaCompact(bd)) + '</span>' : '') + '</td>';
       }).join('');
       return '<tr><td class="cmp-part">' + esc(part.name) + '</td>' + cells + '</tr>';
     }).join('');
@@ -1156,6 +1175,7 @@
       if (m) score = C.scoreMaterial(C.normalizeRequirement(null, r.role), m.properties, null).score;
       let cost = '—';
       if (m && r.weightKg != null && m.pricePerKg) cost = 'R$ ' + Math.round(m.pricePerKg * r.weightKg * 1.4 * r.qty);
+      const bd = m && r.weightKg != null ? cnyBreakdownOf({ weightKg: r.weightKg, qty: r.qty, role: r.role }, m) : null;
       const errClass = r.errors.length ? ' has-error' : '';
       return '<tr class="' + errClass.trim() + '">' +
         '<td class="muted small">' + r.line + '</td>' +
@@ -1167,7 +1187,7 @@
         (r.reason ? '<div class="muted small" title="' + esc(r.reason) + '">' + esc(r.reason) + '</div>' : '') + '</td>' +
         '<td>' + score + '</td>' +
         '<td>' + (r.weightKg != null ? r.weightKg : '—') + '</td>' +
-        '<td>' + cost + '</td>' +
+        '<td>' + cost + (bd ? '<div class="muted small" title="' + esc(cnyBreakdownTitle({ weightKg: r.weightKg, qty: r.qty, role: r.role }, m)) + '">' + fmtCNY(bd.cost) + ' · ' + esc(cnyFormulaCompact(bd)) + '</div>' : '') + '</td>' +
         '<td><span class="score-chip ' + (CONF_CLASS[r.confidence] || '') + '">' + (CONF_LABEL[r.confidence] || '') + '</span></td>' +
         '<td><input type="checkbox" class="import-check" data-action="import-confirm" data-row="' + i + '"' + (r.confirmed ? ' checked' : '') + '></td>' +
         '</tr>';
@@ -1291,6 +1311,53 @@
     if (n == null || !isFinite(Number(n))) return '—';
     const v = Math.round(Number(n) * 10) / 10;
     return '¥' + v.toLocaleString('zh-CN', { maximumFractionDigits: 1, minimumFractionDigits: 0 });
+  }
+
+  function fmtWeight(n) {
+    if (n == null || !isFinite(Number(n))) return '—';
+    const v = Math.round(Number(n) * 100) / 100;
+    return v.toLocaleString('zh-CN', { maximumFractionDigits: 2, minimumFractionDigits: 0 }) + ' kg';
+  }
+
+  function fmtUnitCNY(n) {
+    if (n == null || !isFinite(Number(n))) return '—';
+    const v = Math.round(Number(n) * 100) / 100;
+    return '¥' + v.toLocaleString('zh-CN', { maximumFractionDigits: 2, minimumFractionDigits: 0 });
+  }
+
+  function cnyBreakdownOf(part, mat) {
+    return mat && C.partCostCNYBreakdown ? C.partCostCNYBreakdown(part, mat) : null;
+  }
+
+  function cnyFormulaShort(bd) {
+    if (!bd) return '';
+    return fmtWeight(bd.weightKg) + ' × ' + bd.qty + ' 件 × ' + fmtUnitCNY(bd.unitPrice) + '/kg × ' + bd.processMultiplier + ' = ' + fmtCNY(bd.cost);
+  }
+
+  function cnyFormulaCompact(bd) {
+    if (!bd) return '';
+    return fmtWeight(bd.weightKg).replace(' kg', 'kg') + ' × ' + bd.qty + ' 件 × ' + fmtUnitCNY(bd.unitPrice) + '/kg × ' + bd.processMultiplier;
+  }
+
+  function cnyBreakdownTitle(part, mat) {
+    const bd = cnyBreakdownOf(part, mat);
+    return bd ? '人民币明细：' + cnyFormulaShort(bd) + '（国内市面参考，含 ' + bd.processMultiplier + ' 制造系数）' : '';
+  }
+
+  function cnyBreakdownHTML(part, mat) {
+    const bd = cnyBreakdownOf(part, mat);
+    if (!bd) return '';
+    return '<div class="cny-breakdown">' +
+      '<div class="cny-bd-head"><b>人民币参考价明细</b><span>国内市面参考 · 含 ' + bd.processMultiplier + ' 制造系数</span></div>' +
+      '<div class="cny-bd-grid">' +
+        '<div><i>件重</i><b>' + fmtWeight(bd.weightKg) + '</b></div>' +
+        '<div><i>数量</i><b>' + bd.qty + ' 件</b></div>' +
+        '<div><i>材料单价</i><b>' + fmtUnitCNY(bd.unitPrice) + '/kg</b></div>' +
+        '<div><i>工艺系数</i><b>' + bd.processMultiplier + '</b></div>' +
+      '</div>' +
+      '<div class="cny-bd-formula">' + fmtWeight(bd.weightKg) + ' × ' + bd.qty + ' 件 × ' + fmtUnitCNY(bd.unitPrice) + '/kg × ' + bd.processMultiplier + ' = <strong>' + fmtCNY(bd.cost) + '</strong></div>' +
+      '<div class="cny-bd-sub">材料费 ' + fmtCNY(bd.materialCostCNY) + '（' + fmtWeight(bd.totalWeightKg) + ' × ' + fmtUnitCNY(bd.unitPrice) + '/kg）</div>' +
+      '</div>';
   }
 
   function presetChannels() {
