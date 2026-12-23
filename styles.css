@@ -1133,10 +1133,37 @@ main#app { max-width: none; padding: 0; margin: 0; }
 .proc-table tr:hover { background: #f8fafc; }
 .proc-chain { display: flex; flex-wrap: wrap; gap: 4px; }
 .proc-chip { background: #eef2ff; color: #4338ca; border-radius: 999px; padding: 2px 8px; font-size: 11px; white-space: nowrap; }
+.proc-chip.link { border: 1px solid transparent; cursor: pointer; font-family: inherit; line-height: 1.5; }
+.proc-chip.link:hover { background: #e0e7ff; border-color: #c7d2fe; }
+.proc-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.proc-label-row .lbl { margin: 0; }
 .proc-rows { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
-.proc-row { display: grid; grid-template-columns: 84px 118px 1fr 34px; gap: 6px; align-items: center; }
+.proc-row { display: grid; grid-template-columns: 68px 100px 1fr 32px 32px; gap: 6px; align-items: center; }
 .proc-row select, .proc-row input { padding: 6px 8px; font-size: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .proc-row .btn { padding: 4px 6px; }
+.proc-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.proc-search input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; background: #fff; }
+.proc-result-bar { margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
+.proc-results { display: flex; flex-direction: column; gap: 8px; }
+.proc-result { display: flex; flex-direction: column; gap: 4px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 10px 12px; cursor: pointer; font-family: inherit; }
+.proc-result:hover { border-color: #c7d2fe; background: #f8faff; }
+.proc-result b { font-size: 13px; color: var(--ink); }
+.proc-result span { font-size: 12px; line-height: 1.5; color: var(--muted); }
+.proc-entry-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.proc-entry-head h2 { margin: 0; font-size: 20px; }
+.proc-lead { font-size: 14px; line-height: 1.6; margin: 6px 0 10px; }
+.proc-watchouts { margin: 4px 0 8px; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.proc-watchouts li { margin-bottom: 4px; }
+.proc-sources { display: flex; flex-direction: column; gap: 8px; }
+.proc-source { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); text-decoration: none; font-size: 12px; line-height: 1.5; }
+.proc-source:hover { border-color: #c7d2fe; background: #f8faff; }
+.proc-src-type { flex: 0 0 auto; border-radius: 999px; padding: 2px 6px; background: #eef2ff; color: #4338ca; font-size: 10px; }
+.proc-dir { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.proc-dir summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.proc-dir-step { margin: 10px 0; }
+.proc-dir-step-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; }
+.proc-dir-methods { display: flex; flex-wrap: wrap; gap: 5px; }
+.proc-disclaimer { margin-top: 12px; }
 
 .ck-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
 .ck-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; }

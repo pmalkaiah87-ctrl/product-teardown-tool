@@ -248,7 +248,8 @@
       '<div class="field" style="margin-top:6px"><span class="lbl">需求权重（1-5，决定材料排序）</span>' + sliders + '</div>' +
       '<div class="field" style="margin-top:6px"><span class="lbl">替代材料（按当前需求排序）</span><div class="alts">' + altBtns + '</div>' +
       '<div id="mat-compare" aria-live="polite">' + materialCompareHTML(state, part, part.materialId) + '</div></div>' +
-      '<div class="field" style="margin-top:6px"><span class="lbl">工艺链（下料 → 成型 → 连接 → 表面 → 装配 → 检验）</span>' +
+      '<div class="field" style="margin-top:6px"><div class="proc-label-row"><span class="lbl">工艺链（下料 → 成型 → 连接 → 表面 → 装配 → 检验）</span>' +
+      '<button type="button" class="btn small ghost" data-action="open-process-search">工艺查询</button></div>' +
       '<div id="proc-rows" class="proc-rows">' + (procRows || '<p class="muted small">还没有工艺步骤</p>') + '</div>' +
       '<button type="button" class="btn small ghost" data-action="step-add">+ 添加工艺步骤</button></div>' +
       '<label class="field"><span>备注</span><textarea id="edit-part-note" rows="2">' + esc(part.note || '') + '</textarea></label>' +
@@ -376,7 +377,118 @@
       '<select class="proc-step" data-proc-step>' + stepOpts + '</select>' +
       '<select class="proc-method" data-proc-method>' + methodOpts + '</select>' +
       '<input class="proc-note" data-proc-note placeholder="备注（可选）" value="' + esc(note || '') + '">' +
+      '<button type="button" class="btn small ghost proc-info" data-action="open-process" data-step="' + esc(step) + '" data-method="' + esc(method || '') + '" title="查看该工艺说明与来源" aria-label="查看该工艺说明与来源">?</button>' +
       '<button type="button" class="btn small ghost danger" data-action="step-del">删</button></div>';
+  }
+
+  /* ---------- 工艺链知识库查询 ---------- */
+  function processDb() {
+    return window.TD_PROCESSES || { steps: [], disclaimer: '' };
+  }
+
+  function processFind(step, method) {
+    const db = processDb();
+    for (let i = 0; i < db.steps.length; i += 1) {
+      const s = db.steps[i];
+      if (s.step !== step) continue;
+      const methods = s.methods || [];
+      const entry = methods.filter(function (m) { return m.method === method; })[0] || (methods.length === 1 ? methods[0] : null);
+      if (entry) return { stepInfo: s, entry: entry };
+    }
+    return null;
+  }
+
+  function processStdUrl(code) {
+    return 'https://openstd.samr.gov.cn/bzgk/gb/std_list?p.p1=0&p.p90=circulation_date&p.p91=desc&p.p2=' + encodeURIComponent(code || '');
+  }
+
+  function processSearchUrl(step, method, engine) {
+    const q = (step || '') + ' ' + (method || '') + ' 工艺 原理 缺陷 标准';
+    return engine === 'baidu'
+      ? 'https://www.baidu.com/s?wd=' + encodeURIComponent(q)
+      : 'https://cn.bing.com/search?q=' + encodeURIComponent(q);
+  }
+
+  function processSearch(query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    const terms = q.split(/\s+/).filter(Boolean);
+    const out = [];
+    (processDb().steps || []).forEach(function (s) {
+      (s.methods || []).forEach(function (m) {
+        const hay = [s.step, s.summary, m.method, m.summary, m.principle, m.applicable, m.cost,
+          (m.watchouts || []).join(' '), (m.standards || []).map(function (x) { return (x.code || '') + ' ' + (x.name || ''); }).join(' ')].join(' ').toLowerCase();
+        if (terms.every(function (t) { return hay.indexOf(t) >= 0; })) out.push({ stepInfo: s, entry: m });
+      });
+    });
+    return out;
+  }
+
+  function processSourcesHTML(stepInfo, entry) {
+    const parts = [];
+    (entry.standards || []).forEach(function (st) {
+      parts.push('<a class="proc-source" href="' + esc(processStdUrl(st.code)) + '" target="_blank" rel="noopener noreferrer"><span class="proc-src-type">标准检索</span><span>' + esc(st.code + ' ' + st.name) + ' ↗</span></a>');
+    });
+    const term = stepInfo.step + ' ' + (entry.method || '');
+    parts.push('<a class="proc-source" href="' + esc(processSearchUrl(stepInfo.step, entry.method, 'bing')) + '" target="_blank" rel="noopener noreferrer"><span class="proc-src-type">网上查询</span><span>必应搜索：' + esc(term) + ' 工艺 ↗</span></a>');
+    parts.push('<a class="proc-source" href="' + esc(processSearchUrl(stepInfo.step, entry.method, 'baidu')) + '" target="_blank" rel="noopener noreferrer"><span class="proc-src-type">网上查询</span><span>百度搜索：' + esc(term) + ' 工艺 ↗</span></a>');
+    return '<div class="proc-sources">' + parts.join('') + '</div>';
+  }
+
+  function processEntryCard(stepInfo, entry) {
+    const db = processDb();
+    return '<div class="proc-entry">' +
+      '<div class="proc-entry-head"><span class="chip cat">' + esc(stepInfo.step) + '</span><h2>' + esc(entry.method) + '</h2></div>' +
+      '<p class="proc-lead">' + esc(entry.summary) + '</p>' +
+      '<h4>工序定位</h4><p class="muted small">' + esc(stepInfo.summary) + '</p>' +
+      '<h4>工艺原理</h4><p>' + esc(entry.principle) + '</p>' +
+      '<h4>适用材料 / 场景</h4><p class="muted small">' + esc(entry.applicable) + '</p>' +
+      '<h4>关注要点</h4><ul class="proc-watchouts">' + (entry.watchouts || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      '<h4>成本与效率</h4><p class="muted small">' + esc(entry.cost) + '</p>' +
+      '<h4>来源与在线查询</h4>' + processSourcesHTML(stepInfo, entry) +
+      '<p class="proc-disclaimer muted small">' + esc(db.disclaimer) + '</p></div>';
+  }
+
+  function processDirectoryHTML(open) {
+    const db = processDb();
+    const html = (db.steps || []).map(function (s) {
+      const methods = (s.methods || []).map(function (m) {
+        return '<button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(m.method) + '">' + esc(m.method) + '</button>';
+      }).join('');
+      return '<div class="proc-dir-step"><div class="proc-dir-step-head"><b>' + esc(s.step) + '</b><span class="muted small">' + esc(s.summary) + '</span></div>' +
+        '<div class="proc-dir-methods">' + methods + '</div></div>';
+    }).join('');
+    return open
+      ? '<div class="proc-dir">' + html + '</div>'
+      : '<details class="proc-dir"><summary>浏览全部工艺（' + (db.steps || []).length + ' 道工序）</summary>' + html + '</details>';
+  }
+
+  function processDrawer(proc) {
+    const db = processDb();
+    proc = proc || {};
+    const q = String(proc.query || '').trim();
+    const selected = !q && proc.step ? processFind(proc.step, proc.method) : null;
+    const results = q ? processSearch(q) : [];
+    let body = '';
+    if (q) {
+      body = '<div class="proc-result-bar">搜索「' + esc(q) + '」：找到 ' + results.length + ' 条</div>' +
+        (results.length
+          ? '<div class="proc-results">' + results.map(function (r) {
+            return '<button type="button" class="proc-result" data-action="open-process" data-step="' + esc(r.stepInfo.step) + '" data-method="' + esc(r.entry.method) + '"><b>' + esc(r.stepInfo.step + ' · ' + r.entry.method) + '</b><span>' + esc(r.entry.summary) + '</span></button>';
+          }).join('') + '</div>'
+          : '<div class="empty small"><p>没有匹配的工艺，试试「焊接」「注塑」「喷塑」「检验」等关键词。</p></div>') +
+        processDirectoryHTML(false);
+    } else if (selected) {
+      body = processEntryCard(selected.stepInfo, selected.entry) + processDirectoryHTML(false);
+    } else {
+      body = '<p class="muted small">可按工序或关键词查询。点击条目查看工艺说明、关注要点、成本因素、相关标准与在线搜索链接。</p>' + processDirectoryHTML(true);
+    }
+    return '<div class="drawer-head"><div class="drawer-title"><div><span class="chip cat">工艺知识</span><h2>' +
+      (selected ? esc(selected.stepInfo.step + ' · ' + selected.entry.method) : '工艺链查询') + '</h2></div></div>' +
+      '<button class="icon-btn" data-action="close-drawer" aria-label="关闭">✕</button></div>' +
+      '<div class="drawer-body"><div class="proc-search"><input id="proc-search-input" type="search" placeholder="搜索工艺、材料或问题，例如：焊接、注塑、毛刺" value="' + esc(q) + '">' +
+      (q ? '<button type="button" class="btn small ghost" data-action="clear-process-search">清空</button>' : '') + '</div>' +
+      body + '</div>';
   }
 
   function productPage(state, ui, id) {
@@ -540,7 +652,8 @@
     const rows = parts.map(function (c) {
       const m = ui.matById[c.materialId];
       const steps = (c.process || []).map(function (s) {
-        return '<span class="proc-chip">' + esc(s.step) + (s.method ? ' · ' + esc(s.method) : '') + '</span>';
+        return '<button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(s.method || '') + '" title="查看工艺说明与来源">' +
+          esc(s.step) + (s.method ? ' · ' + esc(s.method) : '') + '</button>';
       }).join('');
       const cost = Math.round(C.partCost(p, c.id, state.materials));
       const cny = m ? C.partCostCNY(c, m) : null;
@@ -554,7 +667,8 @@
         '<td>R$ ' + cost + '</td><td title="' + esc(cnyBreakdownTitle(c, m)) + '">' + (cny != null ? fmtCNY(cny) : '—') +
         (bd ? '<div class="cny-mini">' + esc(cnyFormulaCompact(bd)) + '</div>' : '') + '</td></tr>';
     }).join('');
-    return '<div class="fn-toolbar"><span class="muted small">点任意行在「结构拆解」里打开该部件，编辑工艺链与连接方式。</span></div>' +
+    return '<div class="fn-toolbar"><span class="muted small">点工艺标签查看工序说明与来源链接；点行在「结构拆解」里编辑该部件。</span>' +
+      '<button type="button" class="btn small ghost" data-action="open-process-search">工艺查询手册</button></div>' +
       '<section class="panel"><div class="table-wrap"><table class="data-table proc-table"><thead><tr><th>部件</th><th>材料</th><th>层</th><th>连接</th><th>工艺链</th><th>材料成本</th><th>市面参考（¥）</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="muted">还没有部件</td></tr>') + '</tbody></table></div></section>';
   }
 
@@ -1567,6 +1681,7 @@
     importPage: importPage,
     modelPage: modelPage,
     materialDrawer: materialDrawer,
+    processDrawer: processDrawer,
     productModal: productModal,
     partModal: partModal,
     functionModal: functionModal,

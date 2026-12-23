@@ -26,6 +26,7 @@
     expanded: {},
     matById: {},
     drawerMat: null,
+    drawerProc: null,
     drawerCtx: null,
     drawerUndo: null,
     modal: null,
@@ -149,6 +150,11 @@
 
   /* ---------- 抽屉 / 弹窗 ---------- */
   function renderDrawer() {
+    if (ui.drawerProc) {
+      drawerEl.innerHTML = '<div class="drawer-panel">' + V.processDrawer(ui.drawerProc) + '</div>';
+      drawerEl.classList.add('open');
+      return;
+    }
     if (!ui.drawerMat) {
       drawerEl.classList.remove('open');
       drawerEl.innerHTML = '';
@@ -916,7 +922,7 @@
   document.addEventListener('click', function (e) {
     const target = e.target;
     if (target === modalEl) { closeModal(); return; }
-    if (target === drawerEl) { ui.drawerMat = null; ui.drawerCtx = null; ui.drawerUndo = null; renderDrawer(); return; }
+    if (target === drawerEl) { ui.drawerMat = null; ui.drawerProc = null; ui.drawerCtx = null; ui.drawerUndo = null; renderDrawer(); return; }
     const el = target.closest('[data-action]');
     if (!el) return;
     const action = el.getAttribute('data-action');
@@ -972,6 +978,34 @@
         persist();
         render();
         toast('已按分组生成 ' + product.functions.length + ' 个功能');
+        break;
+      case 'open-process': {
+        const row = el.closest && el.closest('.proc-row');
+        let step = el.getAttribute('data-step') || '';
+        let method = el.getAttribute('data-method') || '';
+        if (row) {
+          const stepSel = row.querySelector('.proc-step');
+          const methodSel = row.querySelector('.proc-method');
+          if (stepSel) step = stepSel.value;
+          if (methodSel) method = methodSel.value;
+        }
+        ui.drawerProc = { step: step, method: method, query: '' };
+        ui.drawerMat = null;
+        ui.drawerCtx = null;
+        ui.drawerUndo = null;
+        renderDrawer();
+        break;
+      }
+      case 'open-process-search':
+        ui.drawerProc = { step: '', method: '', query: '' };
+        ui.drawerMat = null;
+        ui.drawerCtx = null;
+        ui.drawerUndo = null;
+        renderDrawer();
+        break;
+      case 'clear-process-search':
+        ui.drawerProc = Object.assign({}, ui.drawerProc || {}, { query: '' });
+        renderDrawer();
         break;
       case 'proc-edit':
         ui.selectedPart = id;
@@ -1201,6 +1235,7 @@
       case 'open-material': {
         const inDrawer = !!(el.closest && el.closest('.drawer-panel'));
         const partId = el.getAttribute('data-part') || '';
+        ui.drawerProc = null;
         if (partId) {
           const prod = currentProduct();
           const part = prod && (prod.components || []).filter(function (c) { return c.id === partId; })[0];
@@ -1252,6 +1287,7 @@
           ui.selectedPart = part.id;
           ui.prodView = 'structure';
           ui.drawerMat = null;
+          ui.drawerProc = null;
           ui.drawerCtx = null;
           ui.drawerUndo = null;
           render();
@@ -1285,6 +1321,7 @@
       }
       case 'close-drawer':
         ui.drawerMat = null;
+        ui.drawerProc = null;
         ui.drawerCtx = null;
         ui.drawerUndo = null;
         renderDrawer();
@@ -1314,6 +1351,7 @@
         ui.selectedPart = null;
         ui.expanded = {};
         ui.drawerMat = null;
+        ui.drawerProc = null;
         ui.drawerCtx = null;
         ui.drawerUndo = null;
         ui.schemeSwap = null;
@@ -1460,6 +1498,16 @@
   });
 
   document.addEventListener('input', function (e) {
+    if (e.target.id === 'proc-search-input') {
+      ui.drawerProc = Object.assign({}, ui.drawerProc || {}, { query: e.target.value });
+      renderDrawer();
+      const inp = document.getElementById('proc-search-input');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+      return;
+    }
     const req = e.target.getAttribute && e.target.getAttribute('data-req');
     if (req) {
       const out = e.target.parentElement.querySelector('output');
@@ -1483,7 +1531,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (ui.modal) closeModal();
-      if (ui.drawerMat) { ui.drawerMat = null; renderDrawer(); }
+      if (ui.drawerMat || ui.drawerProc) { ui.drawerMat = null; ui.drawerProc = null; renderDrawer(); }
     }
   });
 
