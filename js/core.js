@@ -891,6 +891,36 @@
     return steps;
   }
 
+  /* 两处共用的有效工艺链：优先手工工艺链，否则按部件特征自动推断（过滤“无”步骤） */
+  function effectiveProcessSteps(part, material) {
+    return autoProcessSteps(part, material)
+      .filter(function (s) { return s && s.step && s.method && s.method !== '无'; })
+      .map(function (s) { return { step: s.step, method: s.method, note: s.note || '' }; });
+  }
+
+  /* 升级/导入迁移：为没有有效工艺链的部件补齐自动工艺链，并写回数据保证两处一致 */
+  function fillAutoProcesses(products, materials) {
+    const matById = {};
+    (materials || []).forEach(function (m) { if (m && m.id) matById[m.id] = m; });
+    let changed = false;
+    (products || []).forEach(function (p) {
+      if (!p || !Array.isArray(p.components)) return;
+      p.components.forEach(function (c) {
+        if (!c || c.kind !== 'part') return;
+        const hasManual = Array.isArray(c.process) && c.process.some(function (s) {
+          return s && s.step && s.method && s.method !== '无';
+        });
+        if (hasManual) return;
+        const next = effectiveProcessSteps(c, matById[c.materialId]);
+        if (!Array.isArray(c.process) || JSON.stringify(c.process) !== JSON.stringify(next)) {
+          c.process = next;
+          changed = true;
+        }
+      });
+    });
+    return changed;
+  }
+
   /* 生成带设备/工时/良率参考区间的部件级自动工艺流程 */
   function autoProcessRoute(part, material) {
     const p = part || {};
@@ -1176,7 +1206,7 @@
           family: m ? m.family : '',
           material: m ? m.name : '未绑定', materialId: m ? m.id : '',
           cost: Math.round(partCost(product, c.id, materials)),
-          process: (c.process || []).map(function (s) { return s.step + (s.method ? '·' + s.method : ''); })
+          process: effectiveProcessSteps(c, m).map(function (s) { return s.step + (s.method ? '·' + s.method : ''); })
         };
       }).filter(Boolean);
       const cost = parts.reduce(function (s, p) { return s + p.cost; }, 0);
@@ -1385,6 +1415,8 @@
     PROCESS_ROUTE_DISCLAIMER: PROCESS_ROUTE_DISCLAIMER,
     PROCESS_PARAMS: PROCESS_PARAMS,
     autoProcessSteps: autoProcessSteps,
+    effectiveProcessSteps: effectiveProcessSteps,
+    fillAutoProcesses: fillAutoProcesses,
     autoProcessRoute: autoProcessRoute,
     partCost: partCost,
     functionCost: functionCost,

@@ -196,7 +196,9 @@
     const connOpts = ['', '焊接', '螺栓', '卡扣', '铆接', '胶接', '卡箍', '无'].map(function (c) {
       return '<option value="' + esc(c) + '"' + ((part.connection || '') === c ? ' selected' : '') + '>' + (c || '—') + '</option>';
     }).join('');
-    const procRows = (part.process || []).map(function (s) {
+    const manualProc = Array.isArray(part.process) && part.process.some(function (s) { return s && s.step && s.method && s.method !== '无'; });
+    const procList = C.effectiveProcessSteps(part, mat);
+    const procRows = procList.map(function (s) {
       return procRowHTML(s.step, s.method, s.note);
     }).join('');
     const sliders = C.DIMS.map(function (d) {
@@ -252,6 +254,7 @@
       '<span class="proc-label-actions"><button type="button" class="btn small ghost" data-action="open-process-search">工艺查询</button>' +
       '<button type="button" class="btn small ghost" data-action="prod-view" data-view="flow" data-scroll="1">查看自动工艺流程</button></span></div>' +
       '<div id="proc-rows" class="proc-rows">' + (procRows || '<p class="muted small">还没有工艺步骤</p>') + '</div>' +
+      (!manualProc && procList.length ? '<p class="muted small proc-auto-hint">当前工艺链按部件特征自动生成，与「工艺流程」保持一致；保存部件后写入工艺链。</p>' : '') +
       '<button type="button" class="btn small ghost" data-action="step-add">+ 添加工艺步骤</button></div>' +
       '<label class="field"><span>备注</span><textarea id="edit-part-note" rows="2">' + esc(part.note || '') + '</textarea></label>' +
       '<div class="form-actions">' +
@@ -654,7 +657,9 @@
     const parts = p.components.filter(function (c) { return c.kind === 'part'; });
     const rows = parts.map(function (c) {
       const m = ui.matById[c.materialId];
-      const steps = (c.process || []).map(function (s) {
+      const manualProc = Array.isArray(c.process) && c.process.some(function (s) { return s && s.step && s.method && s.method !== '无'; });
+      const stepList = C.effectiveProcessSteps(c, m);
+      const steps = stepList.map(function (s) {
         return '<button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(s.method || '') + '" title="查看工艺说明与来源">' +
           esc(s.step) + (s.method ? ' · ' + esc(s.method) : '') + '</button>';
       }).join('');
@@ -666,11 +671,11 @@
         '<td>' + esc(m ? m.name : '—') + '</td>' +
         '<td>' + esc(c.layer || (c.role === '包装' ? '包装' : '零件')) + '</td>' +
         '<td>' + esc(c.connection || '—') + '</td>' +
-        '<td class="proc-chain">' + (steps || '<span class="muted small">未录入</span>') + '</td>' +
+        '<td class="proc-chain">' + (steps || '<span class="muted small">未录入</span>') + (!manualProc && stepList.length ? ' <span class="chip est" title="未手工录入，按部件特征自动推断，与工艺流程一致">自动匹配</span>' : '') + '</td>' +
         '<td>R$ ' + cost + '</td><td title="' + esc(cnyBreakdownTitle(c, m)) + '">' + (cny != null ? fmtCNY(cny) : '—') +
         (bd ? '<div class="cny-mini">' + esc(cnyFormulaCompact(bd)) + '</div>' : '') + '</td></tr>';
     }).join('');
-    return '<div class="fn-toolbar"><span class="muted small">点工艺标签查看工序说明与来源链接；点行在「结构拆解」里编辑该部件。</span>' +
+    return '<div class="fn-toolbar"><span class="muted small">工艺链与「工艺流程」同源：优先用已录入工艺链，未录入时按部件特征自动推断。点工艺标签查看工序说明与来源链接；点行在「结构拆解」里编辑该部件。</span>' +
       '<button type="button" class="btn small ghost" data-action="open-process-search">工艺查询手册</button></div>' +
       '<section class="panel"><div class="table-wrap"><table class="data-table proc-table"><thead><tr><th>部件</th><th>材料</th><th>层</th><th>连接</th><th>工艺链</th><th>材料成本</th><th>市面参考（¥）</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="muted">还没有部件</td></tr>') + '</tbody></table></div></section>';
   }

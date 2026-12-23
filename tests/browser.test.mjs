@@ -437,6 +437,8 @@ async function main() {
   check('材料工艺表渲染', await waitFor("document.querySelectorAll('.proc-table tbody tr').length >= 20"));
   check('材料工艺表显示市面参考价', await evaluate("[...document.querySelectorAll('.proc-table thead th')].some(th => th.innerText.indexOf('市面参考') >= 0) && document.querySelector('.proc-table tbody tr').innerText.indexOf('¥') >= 0"));
   check('材料工艺表部件参考价展示重量单价明细', await evaluate("(() => { const b = document.querySelector('.proc-table .cny-mini'); return !!b && b.innerText.indexOf('kg') >= 0 && b.innerText.indexOf('/kg') >= 0; })()"));
+  const procChains = await evaluate("[...document.querySelectorAll('.proc-table tbody tr')].map(tr => [tr.querySelector('td b').innerText.trim(), [...tr.querySelectorAll('.proc-chain .proc-chip')].map(b => b.innerText.trim())])");
+  check('材料工艺表工艺链全部已同步（无未录入）', procChains.length >= 20 && procChains.every(x => x[1].length >= 1) && (await evaluate("document.querySelector('.proc-table').innerText.indexOf('未录入') < 0")), JSON.stringify(procChains[0]));
   await evaluate("document.querySelector('.proc-table .proc-chip.link').click()");
   check('工艺标签可打开工艺说明抽屉', await waitFor("document.getElementById('drawer').classList.contains('open') && !!document.querySelector('.drawer .proc-entry')"));
   check('工艺抽屉展示原理、关注要点与来源链接', await evaluate("(() => { const p = document.querySelector('.drawer .proc-entry'); return !!p && p.innerText.indexOf('工艺原理') >= 0 && p.innerText.indexOf('关注要点') >= 0 && p.querySelectorAll('.proc-source').length >= 3 && p.querySelector('.proc-source').href.indexOf('openstd.samr.gov.cn') >= 0; })()"));
@@ -457,6 +459,8 @@ async function main() {
   check('工艺流程标注每道工序设备、工时与良率参考区间', await evaluate("(() => { const c = document.querySelector('.flow-card'); if (!c) return false; const rows = c.querySelectorAll('.flow-table tbody tr'); if (rows.length < 2) return false; const headers = [...c.querySelectorAll('.flow-table thead th')].map(th => th.innerText).join('|'); const r0 = rows[0].innerText; return headers.indexOf('参考设备') >= 0 && headers.indexOf('参考工时') >= 0 && headers.indexOf('参考良率') >= 0 && r0.indexOf('h/件') >= 0 && r0.indexOf('%') >= 0; })()"));
   check('工艺流程明确标注估算参考区间', await evaluate("(() => { const c = document.querySelector('.flow-card'); const panel = document.querySelector('.flow-panel'); return !!c && c.innerText.indexOf('参考估算') >= 0 && c.innerText.indexOf('参考区间') >= 0 && panel.innerText.indexOf('全部为估算参考区间') >= 0 && panel.innerText.indexOf('¥45/h') >= 0; })()"));
   check('工艺流程汇总展示工时、累计良率、投料系数、产能与人工成本', await evaluate("(() => { const c = document.querySelector('.flow-card'); return !!c && c.innerText.indexOf('累计参考良率') >= 0 && c.innerText.indexOf('参考投料系数') >= 0 && c.innerText.indexOf('参考产能') >= 0 && c.innerText.indexOf('参考人工成本') >= 0 && document.querySelector('.flow-overview').innerText.indexOf('单台参考工时合计') >= 0; })()"));
+  const flowChains = await evaluate("[...document.querySelectorAll('.flow-card')].map(card => [card.querySelector('.flow-title b').innerText.trim(), [...card.querySelectorAll('.flow-table tbody tr')].map(tr => tr.children[0].innerText.trim() + ' · ' + tr.children[1].innerText.trim())])");
+  check('材料工艺与工艺流程的工艺链逐件一致', JSON.stringify(procChains) === JSON.stringify(flowChains), procChains.length + ' / ' + flowChains.length);
   await shot('16-process-flow.png');
   await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
   await waitFor("document.querySelectorAll('.proc-table tbody tr').length >= 20");

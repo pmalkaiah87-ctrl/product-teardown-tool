@@ -64,6 +64,11 @@
     return changed;
   }
 
+  /* 统一工艺模型：升级/导入时为未录入工艺链的部件补齐自动工艺链，保证「材料工艺」与「工艺流程」一致 */
+  function normalizeStateProcesses() {
+    return C.fillAutoProcesses(state.products, state.materials);
+  }
+
   function getProduct(id) {
     for (let i = 0; i < state.products.length; i += 1) if (state.products[i].id === id) return state.products[i];
     return null;
@@ -326,6 +331,7 @@
       note: ''
     };
     product.components.push(part);
+    C.fillAutoProcesses([product], state.materials);
     if (parentId) ui.expanded[parentId] = true;
     ui.selectedPart = part.id;
     persist();
@@ -479,6 +485,7 @@
         state = { products: data.products, materials: data.materials, schemeSets: data.schemeSets, settings: C.normalizeSettings(data.settings || C.DEFAULT_SETTINGS) };
         C.applyEconomics(state.materials, state.products);
         normalizeStateFunctions();
+        normalizeStateProcesses();
         persist();
         ui.selectedPart = null;
         ui.expanded = {};
@@ -620,6 +627,7 @@
       components: groups.concat(parts)
     };
     state.products.push(product);
+    C.fillAutoProcesses([product], state.materials);
     persist();
     ui.importPlan = null;
     ui.importFileName = '';
@@ -871,6 +879,7 @@
     window.TD_AUTOFILL.applyFields(d, d.fields);
     const product = window.TD_AUTOFILL.toProduct(d);
     state.products.push(product);
+    C.fillAutoProcesses([product], state.materials);
     persist();
     a.draft = null;
     ui.afSwap = null;
@@ -1347,6 +1356,7 @@
         state = seedState();
         C.applyEconomics(state.materials, state.products);
         normalizeStateFunctions();
+        normalizeStateProcesses();
         persist();
         ui.selectedPart = null;
         ui.expanded = {};
@@ -1554,7 +1564,9 @@
     const imgs = window.TD_IMAGES || {};
     state.products.forEach(function (p) { if (!p.image && imgs[p.id]) p.image = imgs[p.id]; });
     C.applyEconomics(state.materials, state.products);
-    if (normalizeStateFunctions()) persist();
+    const funcsChanged = normalizeStateFunctions();
+    const procsChanged = normalizeStateProcesses();
+    if (funcsChanged || procsChanged) persist();
     Object.keys(state.schemeSets || {}).forEach(function (pid) {
       const p = getProduct(pid);
       const set = state.schemeSets[pid];

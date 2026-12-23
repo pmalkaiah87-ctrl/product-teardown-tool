@@ -287,6 +287,9 @@
         const mat = c.materialId && matMap[c.materialId] ? matMap[c.materialId] : null;
         const grades = mat && standardsByMaterial[mat.id] ? standardsByMaterial[mat.id] : [];
         const family = mat ? mat.family : '未绑定';
+        const procSteps = (C && typeof C.effectiveProcessSteps === 'function')
+          ? C.effectiveProcessSteps(c, mat)
+          : (Array.isArray(c.process) ? c.process : []);
         const info = {
           id: c.id,
           index: seq,
@@ -300,7 +303,7 @@
           moduleIndex: mi + 1,
           moduleName: m.name,
           moduleBucket: m.bucket,
-          processText: (Array.isArray(c.process) ? c.process : []).map(function (s) {
+          processText: procSteps.map(function (s) {
             if (!s) return '';
             if (typeof s === 'string') return s;
             return [s.step, s.method].filter(Boolean).join('·');

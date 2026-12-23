@@ -67,7 +67,7 @@ test('每个工艺方法都有说明、原理、适用场景、要点、成本�
 });
 
 test('按部件特征自动生成工艺流程：设备、工时、良率均为参考区间', () => {
-  const part = { id: 'x', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 2, materialId: 'steel-q235', process: [] };
+  const part = { id: 'x', kind: 'part', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 2, materialId: 'steel-q235', process: [] };
   const route = core.autoProcessRoute(part, matById.get('steel-q235'));
   assert.equal(route.estimate, true);
   const steps = route.steps.map((s) => s.step + '/' + s.method);
@@ -118,4 +118,22 @@ test('PROCESS_PARAMS 覆盖 PROCESS_LIBRARY 的全部方法', () => {
     assert.ok(Array.isArray(p.hours) && p.hours.length === 2 && p.hours[1] >= p.hours[0]);
     assert.ok(Array.isArray(p.yield) && p.yield.length === 2 && p.yield[1] >= p.yield[0] && p.yield[1] <= 100);
   });
+});
+
+test('有效工艺链与工艺流程同源，迁移为空白部件补齐并保留手工工艺链', () => {
+  const part = { id: 'x', kind: 'part', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 2, materialId: 'steel-q235', process: [] };
+  const mat = matById.get('steel-q235');
+  const eff = core.effectiveProcessSteps(part, mat).map((s) => s.step + '/' + s.method);
+  const route = core.autoProcessRoute(part, mat).steps.map((s) => s.step + '/' + s.method);
+  assert.deepEqual(eff, route);
+
+  const products = [{ id: 'p', components: [{ id: 'g', kind: 'group' }, Object.assign({}, part)] }];
+  assert.equal(core.fillAutoProcesses(products, [mat]), true);
+  assert.deepEqual(products[0].components[1].process.map((s) => s.step + '/' + s.method), eff);
+  assert.equal(core.fillAutoProcesses(products, [mat]), false, '第二次迁移不应重复改动');
+
+  const manual = { id: 'm', kind: 'part', name: '跑带', role: '功能件', qty: 1, materialId: 'pvc', process: [{ step: '下料', method: '裁切' }] };
+  const manualProduct = { id: 'p2', components: [manual] };
+  assert.equal(core.fillAutoProcesses([manualProduct], [matById.get('pvc')]), false);
+  assert.deepEqual(manual.process, [{ step: '下料', method: '裁切' }]);
 });
