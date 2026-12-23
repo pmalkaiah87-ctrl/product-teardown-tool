@@ -722,6 +722,229 @@
     { step: '检验', methods: ['全检', '抽检', '老化测试'] }
   ];
 
+  /* 工艺流程参考参数：设备、单件工时（h/件）与良率（%）均为参考区间估算，用于成本与产能初筛 */
+  const PROCESS_LABOR_RATE_CNY = 45;
+  const PROCESS_ROUTE_DISCLAIMER = '设备、工时、良率与人工成本均为基于通用工艺经验的估算参考区间，不代表实际产线报价或承诺产能；实际值受设备型号、自动化程度、批量、模具、熟练度与现场管理影响，需以供应商报价和试产实测校准。参考人工费率按 ¥45/h 计，不含设备折旧、能耗、管理费与不良材料损失。';
+  const PROCESS_PARAMS = {
+    '激光切割': { equip: '光纤激光切割机', hours: [0.02, 0.06], yield: [98, 99.5] },
+    '锯切': { equip: '圆盘锯 / 带锯机', hours: [0.015, 0.04], yield: [97, 99] },
+    '冲压': { equip: '冲床 + 模具', hours: [0.008, 0.025], yield: [96, 99] },
+    '裁切': { equip: '裁断机 / 裁切工位', hours: [0.01, 0.03], yield: [98, 99.5] },
+    '折弯': { equip: '数控折弯机', hours: [0.02, 0.05], yield: [97, 99] },
+    '注塑': { equip: '注塑机 + 模具', hours: [0.01, 0.04], yield: [95, 98.5] },
+    '挤出': { equip: '挤出机 / 挤出生线', hours: [0.01, 0.03], yield: [95, 98] },
+    '压铸': { equip: '压铸机 + 模具', hours: [0.015, 0.05], yield: [93, 97] },
+    '发泡': { equip: '发泡成型机', hours: [0.02, 0.06], yield: [93, 97] },
+    '焊接': { equip: '焊机 / 焊接机械手', hours: [0.05, 0.15], yield: [94, 98] },
+    '螺栓': { equip: '电动螺丝刀 / 装配工位', hours: [0.01, 0.03], yield: [98, 99.5] },
+    '铆接': { equip: '铆接机 / 铆枪', hours: [0.015, 0.04], yield: [97, 99] },
+    '卡扣': { equip: '装配工位', hours: [0.008, 0.02], yield: [98, 99.5] },
+    '胶接': { equip: '点胶机 / 涂胶工位', hours: [0.02, 0.05], yield: [95, 98.5] },
+    '缝制': { equip: '工业缝纫机', hours: [0.03, 0.08], yield: [96, 99] },
+    '喷塑': { equip: '喷塑线 + 固化炉', hours: [0.02, 0.05], yield: [94, 98] },
+    '电镀': { equip: '电镀线', hours: [0.02, 0.06], yield: [93, 97] },
+    '阳极氧化': { equip: '阳极氧化线', hours: [0.02, 0.06], yield: [94, 98] },
+    '喷涂': { equip: '喷漆房', hours: [0.02, 0.05], yield: [93, 97.5] },
+    '无': { equip: '—', hours: [0, 0], yield: [100, 100] },
+    '预装': { equip: '装配工位', hours: [0.02, 0.06], yield: [97, 99] },
+    '总装': { equip: '总装工位', hours: [0.04, 0.12], yield: [96, 99] },
+    '调试': { equip: '调试 / 测试台', hours: [0.03, 0.08], yield: [95, 98] },
+    '全检': { equip: '检验工位 + 检具', hours: [0.01, 0.03], yield: [99, 100] },
+    '抽检': { equip: '抽检工位', hours: [0.003, 0.01], yield: [99, 100] },
+    '老化测试': { equip: '老化测试台', hours: [0.05, 0.2], yield: [97, 99.5] }
+  };
+
+  function roundFlow(n, digits) {
+    const f = Math.pow(10, digits == null ? 3 : digits);
+    return Math.round((Number(n) || 0) * f) / f;
+  }
+
+  function processParamsFor(method) {
+    return PROCESS_PARAMS[method] || PROCESS_PARAMS['全检'];
+  }
+
+  function makeRouteStep(step, method) {
+    const p = processParamsFor(method);
+    return {
+      step: step,
+      method: method,
+      equipment: p.equip,
+      hoursLow: p.hours[0],
+      hoursHigh: p.hours[1],
+      yieldLow: p.yield[0],
+      yieldHigh: p.yield[1],
+      estimate: true
+    };
+  }
+
+  /* 根据部件特征推断工艺流程；若部件已手工录入工艺链则优先沿用并补齐参数 */
+  function autoProcessSteps(part, material) {
+    const p = part || {};
+    const m = material || {};
+    const name = String(p.name || '');
+    const role = String(p.role || '');
+    const family = String(m.family || '');
+    const layer = String(p.layer || '');
+    const manual = Array.isArray(p.process) ? p.process.filter(function (s) { return s && s.step && s.method && s.method !== '无'; }) : [];
+    if (manual.length) {
+      return manual.map(function (s) { return { step: s.step, method: s.method, manual: true, note: s.note || '' }; });
+    }
+
+    const steps = [];
+    function add(step, method) {
+      if (method && !steps.some(function (s) { return s.step === step; })) steps.push({ step: step, method: method, manual: false });
+    }
+
+    const isFastener = role === '紧固件' || layer === '标准件' || /螺丝|螺栓|螺母|垫片|铆钉|轴承|卡箍|销轴|O型圈|O圈/.test(name);
+    if (isFastener) {
+      steps.push({ step: '检验', method: '抽检', manual: false, note: '外购标准件，仅计来料抽检' });
+      return steps;
+    }
+
+    const isPack = role === '包装' || family === '包装' || /包装|纸箱|内衬|说明书|标签|珍珠棉|蜂窝纸/.test(name);
+    if (isPack) {
+      add('下料', '裁切');
+      add('检验', '抽检');
+      return steps;
+    }
+
+    const isElectronic = role === '电子件' || family === '电子/磁材' ||
+      (!/罩|壳|盖|座|支架|盒|框/.test(name) && /电机|电路板|PCBA|控制|显示|电池|传感器|电源线|充电器|霍尔|磁铁|温控器|开关/.test(name));
+    if (isElectronic) {
+      add('装配', '预装');
+      add('检验', /电机|电路|控制|显示|电池|电源|传感器|霍尔/.test(name) ? '老化测试' : '全检');
+      return steps;
+    }
+
+    const isMetal = family === '金属';
+    const isWood = family === '板材';
+    const isPlastic = family === '塑料';
+    const isRubber = family === '橡胶/弹性体';
+    const isSoft = family === '软性材料' || role === '软性件' || /布|皮|棉|泡棉|海绵|纤维|绒/.test(name);
+    const isSurfaceMaterial = family === '表面处理';
+
+    if (isMetal) {
+      if (/板|片|壳|盖|罩/.test(name)) {
+        add('下料', '激光切割');
+        add('成型', '冲压');
+      } else if (/管|杆|架|框|梁|柱|扶手|脚|支架|立柱|横梁/.test(name)) {
+        add('下料', '锯切');
+        add('成型', '折弯');
+      } else {
+        add('下料', '激光切割');
+        add('成型', '折弯');
+      }
+    } else if (isWood) {
+      add('下料', '锯切');
+      add('成型', '裁切');
+    } else if (isPlastic) {
+      add('成型', '注塑');
+    } else if (isRubber || isSoft) {
+      if (/布|皮|套|垫|棉|绒/.test(name) && !isRubber) {
+        add('下料', '裁切');
+        add('连接', '缝制');
+      } else {
+        add('成型', '发泡');
+      }
+    } else if (isSurfaceMaterial) {
+      add('检验', '抽检');
+      return steps;
+    } else {
+      add('成型', '注塑');
+    }
+
+    if (!steps.some(function (s) { return s.step === '连接'; })) {
+      let method = '';
+      const conn = String(p.connection || '');
+      if (conn && conn !== '无' && conn !== '卡箍' && PROCESS_LIBRARY[2].methods.indexOf(conn) >= 0) method = conn;
+      else if (conn === '卡箍') method = '螺栓';
+      else if (conn === '无') method = '';
+      else if (isMetal && /焊|架|框|梁|管|杆/.test(name)) method = '焊接';
+      else if (/缝|布|皮|套|带/.test(name)) method = '缝制';
+      else if (isMetal) method = '螺栓';
+      else if (isPlastic) method = '卡扣';
+      else if (isRubber || isSoft) method = '胶接';
+      if (method) add('连接', method);
+    }
+
+    if (!steps.some(function (s) { return s.step === '表面'; })) {
+      let method = '';
+      const procs = Array.isArray(m.processes) ? m.processes.map(function (x) { return x === '喷漆' ? '喷涂' : x; }) : [];
+      if (isPlastic && role === '外观件' && /壳|盖|罩|饰/.test(name) && procs.indexOf('喷涂') >= 0) method = '喷涂';
+      if (!method) {
+        ['喷塑', '电镀', '阳极氧化', '喷涂'].forEach(function (x) {
+          if (!method && procs.indexOf(x) >= 0) method = x;
+        });
+      }
+      if (!method && isMetal && /表面|架|框|床|杆|管|壳/.test(name)) method = '喷塑';
+      else if (!method && isPlastic && role === '外观件' && /壳|盖|罩|饰/.test(name)) method = '喷涂';
+      if (method) add('表面', method);
+    }
+
+    if (!steps.some(function (s) { return s.step === '装配'; })) {
+      const qty = Math.max(1, Number(p.qty) || 1);
+      add('装配', qty > 1 || /组件|总成|架|系统/.test(name) ? '预装' : '总装');
+    }
+    if (!steps.some(function (s) { return s.step === '检验'; })) {
+      add('检验', /电机|电路|控制|显示|电池|电源|传感器|霍尔/.test(name) ? '老化测试' : '全检');
+    }
+    return steps;
+  }
+
+  /* 生成带设备/工时/良率参考区间的部件级自动工艺流程 */
+  function autoProcessRoute(part, material) {
+    const p = part || {};
+    const m = material || {};
+    const qty = Math.max(1, Number(p.qty) || 1);
+    const rawSteps = autoProcessSteps(p, m);
+    const steps = rawSteps.map(function (s) {
+      const step = makeRouteStep(s.step, s.method);
+      if (s.note) step.note = s.note;
+      step.manual = !!s.manual;
+      return step;
+    });
+    let unitHoursLow = 0;
+    let unitHoursHigh = 0;
+    let yieldLow = 1;
+    let yieldHigh = 1;
+    steps.forEach(function (s) {
+      unitHoursLow += s.hoursLow;
+      unitHoursHigh += s.hoursHigh;
+      yieldLow *= s.yieldLow / 100;
+      yieldHigh *= s.yieldHigh / 100;
+    });
+    if (!steps.length) { yieldLow = 100; yieldHigh = 100; yieldLow = 1; yieldHigh = 1; }
+    const hasManual = rawSteps.some(function (s) { return s.manual; });
+    const basis = [];
+    if (p.role) basis.push('角色：' + p.role);
+    if (m.family) basis.push('材料：' + (m.name || '未绑定') + ' · ' + m.family);
+    else if (m.name) basis.push('材料：' + m.name);
+    if (p.connection) basis.push('连接：' + p.connection);
+    basis.push(hasManual ? '工艺：沿用已录入工艺链' : '工艺：按部件特征自动推断');
+    const capacityLow = unitHoursHigh > 0 ? Math.floor(8 / unitHoursHigh * yieldLow) : null;
+    const capacityHigh = unitHoursLow > 0 ? Math.floor(8 / unitHoursLow * yieldHigh) : null;
+    return {
+      estimate: true,
+      steps: steps,
+      basis: basis,
+      qty: qty,
+      unitHoursLow: roundFlow(unitHoursLow, 3),
+      unitHoursHigh: roundFlow(unitHoursHigh, 3),
+      productHoursLow: roundFlow(unitHoursLow * qty, 3),
+      productHoursHigh: roundFlow(unitHoursHigh * qty, 3),
+      yieldLow: roundFlow(yieldLow * 100, 1),
+      yieldHigh: roundFlow(yieldHigh * 100, 1),
+      inputFactorLow: roundFlow(1 / (yieldHigh || 1), 2),
+      inputFactorHigh: roundFlow(1 / (yieldLow || 1), 2),
+      capacityLow: capacityLow,
+      capacityHigh: capacityHigh,
+      laborCostLow: roundFlow(unitHoursLow * PROCESS_LABOR_RATE_CNY, 2),
+      laborCostHigh: roundFlow(unitHoursHigh * PROCESS_LABOR_RATE_CNY, 2),
+      laborRate: PROCESS_LABOR_RATE_CNY,
+      note: PROCESS_ROUTE_DISCLAIMER
+    };
+  }
+
   /* 单件材料成本（用产品里当前绑定的材料） */
   function partCost(product, partId, materials) {
     const part = ((product && product.components) || []).filter(function (c) { return c.id === partId; })[0];
@@ -1158,6 +1381,11 @@
     LAYERS: LAYERS,
     CONNECTIONS: CONNECTIONS,
     PROCESS_LIBRARY: PROCESS_LIBRARY,
+    PROCESS_LABOR_RATE_CNY: PROCESS_LABOR_RATE_CNY,
+    PROCESS_ROUTE_DISCLAIMER: PROCESS_ROUTE_DISCLAIMER,
+    PROCESS_PARAMS: PROCESS_PARAMS,
+    autoProcessSteps: autoProcessSteps,
+    autoProcessRoute: autoProcessRoute,
     partCost: partCost,
     functionCost: functionCost,
     checklistProgress: checklistProgress,

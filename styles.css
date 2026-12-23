@@ -1254,3 +1254,29 @@ main#app { max-width: none; padding: 0; margin: 0; }
 .diagram-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #fbfaf7; }
 .diagram-svg { display: block; width: 100%; min-width: 980px; height: auto; }
 .diagram-hint { margin-top: 10px; }
+
+/* ---------- 自动工艺流程 ---------- */
+.proc-label-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.chip.est { background: #fff7ed; color: #b45309; border: 1px solid #fed7aa; }
+.flow-panel .panel-head { align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.flow-overview { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 4px 0 14px; }
+.flow-overview span { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 10px; border-radius: 9px; background: #fbfaf7; border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.flow-overview b { color: var(--ink); font-size: 13px; }
+.flow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 14px; }
+.flow-card { border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; background: #fff; }
+.flow-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.flow-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.flow-title b { font-size: 14px; color: var(--ink); }
+.flow-idx { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: #f2ece5; color: #8a6a4f; font-size: 11px; font-weight: 700; }
+.flow-basis { margin: 5px 0 8px; }
+.flow-table { font-size: 12px; }
+.flow-table th, .flow-table td { padding: 6px 8px; vertical-align: top; }
+.flow-table td:first-child { white-space: nowrap; color: var(--muted); }
+.flow-summary { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 9px; }
+.flow-summary span { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 8px; border-radius: 8px; background: #fbfaf7; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.flow-summary b { color: var(--ink); font-size: 12px; }
+.flow-note { margin: 8px 0 0; line-height: 1.55; }
+.flow-disclaimer { margin: 14px 0 0; line-height: 1.6; }
+@media (max-width: 900px) {
+  .flow-grid { grid-template-columns: 1fr; }
+}

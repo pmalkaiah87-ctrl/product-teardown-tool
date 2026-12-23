@@ -20,6 +20,19 @@ function loadProcesses() {
 
 const db = loadProcesses();
 
+function loadMaterials() {
+  const ctx = { window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'js/data.materials.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'js/data.economics.js'), 'utf8'), ctx);
+  globalThis.TD_ECON = ctx.window.TD_ECON;
+  core.applyEconomics(ctx.window.TD_MATERIALS, []);
+  return ctx.window.TD_MATERIALS;
+}
+
+const materials = loadMaterials();
+const matById = new Map(materials.map((m) => [m.id, m]));
+
 test('工艺知识库覆盖 PROCESS_LIBRARY 的每道工序与每个方法', () => {
   assert.ok(Array.isArray(db.steps));
   core.PROCESS_LIBRARY.forEach((step) => {
@@ -51,4 +64,58 @@ test('每个工艺方法都有说明、原理、适用场景、要点、成本�
     });
   });
   assert.ok(db.disclaimer && db.disclaimer.indexOf('标准原文') >= 0);
+});
+
+test('按部件特征自动生成工艺流程：设备、工时、良率均为参考区间', () => {
+  const part = { id: 'x', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 2, materialId: 'steel-q235', process: [] };
+  const route = core.autoProcessRoute(part, matById.get('steel-q235'));
+  assert.equal(route.estimate, true);
+  const steps = route.steps.map((s) => s.step + '/' + s.method);
+  assert.ok(steps.includes('下料/锯切'), steps.join(','));
+  assert.ok(steps.includes('成型/折弯'), steps.join(','));
+  assert.ok(steps.includes('连接/焊接'), steps.join(','));
+  assert.ok(steps.includes('检验/全检'), steps.join(','));
+  assert.equal(route.qty, 2);
+  for (const s of route.steps) {
+    assert.equal(s.estimate, true);
+    assert.ok(s.equipment && s.equipment.length >= 2, '缺少设备');
+    assert.ok(s.hoursLow >= 0 && s.hoursHigh >= s.hoursLow, '工时区间异常');
+    assert.ok(s.yieldLow > 0 && s.yieldHigh >= s.yieldLow && s.yieldHigh <= 100, '良率区间异常');
+  }
+  assert.ok(route.unitHoursHigh > route.unitHoursLow);
+  assert.ok(Math.abs(route.productHoursLow - route.unitHoursLow * 2) < 0.01);
+  assert.ok(route.yieldLow < route.yieldHigh && route.yieldHigh < 100);
+  assert.ok(route.laborCostLow > 0 && route.laborCostLow === Math.round(route.unitHoursLow * 45 * 100) / 100);
+  assert.ok(route.capacityLow > 0 && route.capacityHigh > route.capacityLow);
+  assert.ok(route.note.indexOf('估算参考区间') >= 0);
+});
+
+test('自动工艺规则覆盖塑料外观件、标准件与手工工艺链优先', () => {
+  const cover = core.autoProcessRoute({ id: 'c', name: '电机罩', role: '外观件', connection: '无', qty: 1, materialId: 'abs', process: [] }, matById.get('abs'));
+  const coverSteps = cover.steps.map((s) => s.step + '/' + s.method);
+  assert.ok(coverSteps.includes('成型/注塑'), coverSteps.join(','));
+  assert.ok(coverSteps.includes('表面/喷涂'), coverSteps.join(','));
+  assert.ok(cover.steps.some((s) => s.equipment.indexOf('注塑机') >= 0));
+
+  const fastener = core.autoProcessRoute({ id: 'f', name: 'M5 螺丝', role: '紧固件', layer: '标准件', qty: 4, materialId: 'steel-q235', process: [] }, matById.get('steel-q235'));
+  assert.equal(fastener.steps.length, 1);
+  assert.equal(fastener.steps[0].step + '/' + fastener.steps[0].method, '检验/抽检');
+
+  const manual = core.autoProcessRoute({ id: 'm', name: '跑带', role: '功能件', qty: 1, materialId: 'pvc', process: [{ step: '下料', method: '裁切' }, { step: '连接', method: '缝制' }] }, matById.get('pvc'));
+  assert.equal(manual.steps.length, 2);
+  assert.equal(manual.steps[0].manual, true);
+  assert.equal(manual.steps[0].equipment, '裁断机 / 裁切工位');
+  assert.equal(manual.steps[1].method, '缝制');
+});
+
+test('PROCESS_PARAMS 覆盖 PROCESS_LIBRARY 的全部方法', () => {
+  const methods = core.PROCESS_LIBRARY.reduce((arr, s) => arr.concat(s.methods), []);
+  assert.equal(methods.length, 27);
+  methods.forEach((m) => {
+    const p = core.PROCESS_PARAMS[m];
+    assert.ok(p, '缺少参数：' + m);
+    assert.ok(p.equip && p.equip.length >= 1);
+    assert.ok(Array.isArray(p.hours) && p.hours.length === 2 && p.hours[1] >= p.hours[0]);
+    assert.ok(Array.isArray(p.yield) && p.yield.length === 2 && p.yield[1] >= p.yield[0] && p.yield[1] <= 100);
+  });
 });

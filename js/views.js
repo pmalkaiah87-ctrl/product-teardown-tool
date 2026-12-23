@@ -249,7 +249,8 @@
       '<div class="field" style="margin-top:6px"><span class="lbl">替代材料（按当前需求排序）</span><div class="alts">' + altBtns + '</div>' +
       '<div id="mat-compare" aria-live="polite">' + materialCompareHTML(state, part, part.materialId) + '</div></div>' +
       '<div class="field" style="margin-top:6px"><div class="proc-label-row"><span class="lbl">工艺链（下料 → 成型 → 连接 → 表面 → 装配 → 检验）</span>' +
-      '<button type="button" class="btn small ghost" data-action="open-process-search">工艺查询</button></div>' +
+      '<span class="proc-label-actions"><button type="button" class="btn small ghost" data-action="open-process-search">工艺查询</button>' +
+      '<button type="button" class="btn small ghost" data-action="prod-view" data-view="flow" data-scroll="1">查看自动工艺流程</button></span></div>' +
       '<div id="proc-rows" class="proc-rows">' + (procRows || '<p class="muted small">还没有工艺步骤</p>') + '</div>' +
       '<button type="button" class="btn small ghost" data-action="step-add">+ 添加工艺步骤</button></div>' +
       '<label class="field"><span>备注</span><textarea id="edit-part-note" rows="2">' + esc(part.note || '') + '</textarea></label>' +
@@ -545,6 +546,7 @@
       (ui.prodView === 'diagram' ? diagramPanel(state, ui, p) :
         ui.prodView === 'function' ? functionPanel(state, ui, p) :
         ui.prodView === 'process' ? processPanel(state, ui, p) :
+        ui.prodView === 'flow' ? flowPanel(state, ui, p) :
           ui.prodView === 'checklist' ? checklistPanel(state, ui, p) :
             ui.prodView === 'wizard' ? wizardPanel(state, ui, p) :
               structurePanel(state, ui, p, tree));
@@ -599,6 +601,7 @@
       { key: 'structure', label: '结构拆解' },
       { key: 'function', label: '功能拆解' },
       { key: 'process', label: '材料工艺' },
+      { key: 'flow', label: '工艺流程' },
       { key: 'checklist', label: '拆解检查表' },
       { key: 'wizard', label: '拆解向导' }
     ];
@@ -670,6 +673,72 @@
     return '<div class="fn-toolbar"><span class="muted small">点工艺标签查看工序说明与来源链接；点行在「结构拆解」里编辑该部件。</span>' +
       '<button type="button" class="btn small ghost" data-action="open-process-search">工艺查询手册</button></div>' +
       '<section class="panel"><div class="table-wrap"><table class="data-table proc-table"><thead><tr><th>部件</th><th>材料</th><th>层</th><th>连接</th><th>工艺链</th><th>材料成本</th><th>市面参考（¥）</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="muted">还没有部件</td></tr>') + '</tbody></table></div></section>';
+  }
+
+  function fmtFlowNum(n) {
+    return (Math.round((Number(n) || 0) * 1000) / 1000).toString();
+  }
+
+  function fmtFlowRange(low, high, suffix) {
+    const a = Math.round((Number(low) || 0) * 1000) / 1000;
+    const b = Math.round((Number(high) || 0) * 1000) / 1000;
+    return (a === b ? fmtFlowNum(a) : fmtFlowNum(a) + '–' + fmtFlowNum(b)) + (suffix || '');
+  }
+
+  function flowPanel(state, ui, p) {
+    const parts = p.components.filter(function (c) { return c.kind === 'part'; });
+    let totalHoursLow = 0;
+    let totalHoursHigh = 0;
+    let totalLaborLow = 0;
+    let totalLaborHigh = 0;
+    const cards = parts.map(function (c, idx) {
+      const m = ui.matById[c.materialId];
+      const r = C.autoProcessRoute(c, m);
+      totalHoursLow += r.productHoursLow;
+      totalHoursHigh += r.productHoursHigh;
+      totalLaborLow += r.laborCostLow * r.qty;
+      totalLaborHigh += r.laborCostHigh * r.qty;
+      const stepRows = r.steps.map(function (s) {
+        return '<tr>' +
+          '<td>' + esc(s.step) + '</td>' +
+          '<td><button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" title="查看工艺说明与来源">' + esc(s.method) + '</button></td>' +
+          '<td>' + esc(s.equipment) + '</td>' +
+          '<td>' + esc(fmtFlowRange(s.hoursLow, s.hoursHigh, ' h/件')) + '</td>' +
+          '<td>' + esc(fmtFlowRange(s.yieldLow, s.yieldHigh, '%')) + '</td>' +
+          '</tr>';
+      }).join('');
+      return '<article class="flow-card" data-flow-part="' + esc(c.id) + '">' +
+        '<div class="flow-head"><div class="flow-title"><span class="flow-idx">' + String(idx + 1).padStart(2, '0') + '</span>' +
+        '<b>' + esc(c.name) + '</b><span class="chip">' + esc(c.role || '未定角色') + '</span>' +
+        '<span class="chip ghost">' + esc(m ? m.name + (m.family ? ' · ' + m.family : '') : '未绑定材料') + '</span>' +
+        '<span class="chip est">参考估算</span></div>' +
+        '<button type="button" class="btn small ghost" data-action="proc-edit" data-id="' + esc(c.id) + '">编辑部件</button></div>' +
+        '<p class="flow-basis muted small">自动依据：' + esc(r.basis.join(' · ')) + '</p>' +
+        '<div class="table-wrap"><table class="data-table flow-table"><thead><tr><th>工序</th><th>工艺方法</th><th>参考设备</th><th>参考工时</th><th>参考良率</th></tr></thead><tbody>' + stepRows + '</tbody></table></div>' +
+        '<div class="flow-summary">' +
+        '<span>单件参考工时 <b>' + esc(fmtFlowRange(r.unitHoursLow, r.unitHoursHigh, ' h/件')) + '</b></span>' +
+        '<span>每台 ×' + r.qty + ' <b>' + esc(fmtFlowRange(r.productHoursLow, r.productHoursHigh, ' h/台')) + '</b></span>' +
+        '<span>累计参考良率 <b>' + esc(fmtFlowRange(r.yieldLow, r.yieldHigh, '%')) + '</b></span>' +
+        '<span>参考投料系数 <b>' + esc(fmtFlowRange(r.inputFactorLow, r.inputFactorHigh, ' 倍')) + '</b></span>' +
+        '<span>参考产能（单工位 8h 班） <b>' + (r.capacityLow != null ? esc(r.capacityLow + '–' + r.capacityHigh + ' 件/班') : '—') + '</b></span>' +
+        '<span>参考人工成本 <b>' + (r.laborCostHigh > 0 ? esc('¥' + fmtFlowRange(r.laborCostLow, r.laborCostHigh, '/件')) : '—') + '</b></span>' +
+        '</div>' +
+        '<p class="flow-note muted small">' + esc(r.note) + '</p>' +
+        '</article>';
+    }).join('');
+    return '<section class="panel flow-panel">' +
+      '<div class="panel-head"><div><h3>生产工艺流程（自动生成）</h3>' +
+      '<p class="muted small">根据部件的角色、材料族、名称、连接方式与已录入工艺链自动推断；设备、工时、良率均为参考区间估算，用于成本与产能初筛。</p></div>' +
+      '<span class="chip est">全部为估算参考区间</span></div>' +
+      '<div class="flow-overview">' +
+      '<span>部件 <b>' + parts.length + ' 件</b></span>' +
+      '<span>单台参考工时合计 <b>' + esc(fmtFlowRange(totalHoursLow, totalHoursHigh, ' h/台')) + '</b></span>' +
+      '<span>单台参考人工成本合计 <b>' + esc('¥' + fmtFlowRange(totalLaborLow, totalLaborHigh, '/台')) + '</b></span>' +
+      '<span>人工费率口径 <b>¥' + C.PROCESS_LABOR_RATE_CNY + '/h（参考）</b></span>' +
+      '</div>' +
+      (cards ? '<div class="flow-grid">' + cards + '</div>' : '<div class="empty big"><p>还没有部件，先在「结构拆解」添加部件。</p></div>') +
+      '<p class="flow-disclaimer muted small">' + esc(C.PROCESS_ROUTE_DISCLAIMER) + '</p>' +
+      '</section>';
   }
 
   function checklistPanel(state, ui, p) {

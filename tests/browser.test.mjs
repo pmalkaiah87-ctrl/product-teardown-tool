@@ -427,7 +427,7 @@ async function main() {
   check('拆解图可切回按配件逐个展开', await waitFor("document.querySelector('.diagram-svg').textContent.indexOf('按配件逐个展开') >= 0"));
 
   // 三视角 + 功能 + 工艺 + 检查表
-  check('产品页有六个拆解视角（含拆解图与向导）', (await evaluate("document.querySelectorAll('.view-tab').length")) === 6);
+  check('产品页有七个拆解视角（含拆解图、工艺流程与向导）', (await evaluate("document.querySelectorAll('.view-tab').length")) === 7);
   await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"function\"]').click()");
   check('功能拆解卡渲染', await waitFor("document.querySelectorAll('.fn-card').length >= 4"));
   check('功能卡显示成本', await evaluate("document.querySelector('.fn-card').innerText.indexOf('R$') >= 0"));
@@ -452,6 +452,14 @@ async function main() {
   check('工艺查询结果可打开条目详情', await waitFor("!!document.querySelector('.drawer .proc-entry') && document.querySelector('.drawer .proc-entry-head').innerText.indexOf('注塑') >= 0"));
   await evaluate("document.querySelector('.drawer [data-action=\"close-drawer\"]').click()");
   await sleep(150);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"flow\"]').click()");
+  check('自动工艺流程面板按部件渲染', await waitFor("document.querySelectorAll('.flow-card').length >= 20"));
+  check('工艺流程标注每道工序设备、工时与良率参考区间', await evaluate("(() => { const c = document.querySelector('.flow-card'); if (!c) return false; const rows = c.querySelectorAll('.flow-table tbody tr'); if (rows.length < 2) return false; const headers = [...c.querySelectorAll('.flow-table thead th')].map(th => th.innerText).join('|'); const r0 = rows[0].innerText; return headers.indexOf('参考设备') >= 0 && headers.indexOf('参考工时') >= 0 && headers.indexOf('参考良率') >= 0 && r0.indexOf('h/件') >= 0 && r0.indexOf('%') >= 0; })()"));
+  check('工艺流程明确标注估算参考区间', await evaluate("(() => { const c = document.querySelector('.flow-card'); const panel = document.querySelector('.flow-panel'); return !!c && c.innerText.indexOf('参考估算') >= 0 && c.innerText.indexOf('参考区间') >= 0 && panel.innerText.indexOf('全部为估算参考区间') >= 0 && panel.innerText.indexOf('¥45/h') >= 0; })()"));
+  check('工艺流程汇总展示工时、累计良率、投料系数、产能与人工成本', await evaluate("(() => { const c = document.querySelector('.flow-card'); return !!c && c.innerText.indexOf('累计参考良率') >= 0 && c.innerText.indexOf('参考投料系数') >= 0 && c.innerText.indexOf('参考产能') >= 0 && c.innerText.indexOf('参考人工成本') >= 0 && document.querySelector('.flow-overview').innerText.indexOf('单台参考工时合计') >= 0; })()"));
+  await shot('16-process-flow.png');
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
+  await waitFor("document.querySelectorAll('.proc-table tbody tr').length >= 20");
   await evaluate("document.querySelector('.proc-table tbody tr').click()");
   check('点工艺行回到结构并打开部件', await waitFor("document.getElementById('proc-rows') && document.querySelectorAll('#proc-rows .proc-row').length >= 1"));
   const procBefore = await evaluate("document.querySelectorAll('#proc-rows .proc-row').length");
