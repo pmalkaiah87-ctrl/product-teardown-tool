@@ -196,7 +196,8 @@
     const connOpts = ['', '焊接', '螺栓', '卡扣', '铆接', '胶接', '卡箍', '无'].map(function (c) {
       return '<option value="' + esc(c) + '"' + ((part.connection || '') === c ? ' selected' : '') + '>' + (c || '—') + '</option>';
     }).join('');
-    const manualProc = Array.isArray(part.process) && part.process.some(function (s) { return s && s.step && s.method && s.method !== '无'; });
+    const autoProc = typeof C.isAutoProcess === 'function' ? C.isAutoProcess(part, mat) : false;
+    const manualProc = !autoProc;
     const procList = C.effectiveProcessSteps(part, mat);
     const procRows = procList.map(function (s) {
       return procRowHTML(s.step, s.method, s.note);
@@ -253,7 +254,7 @@
       '<div class="field" style="margin-top:6px"><div class="proc-label-row"><span class="lbl">工艺链（下料 → 成型 → 连接 → 表面 → 装配 → 检验）</span>' +
       '<span class="proc-label-actions"><button type="button" class="btn small ghost" data-action="open-process-search">工艺查询</button>' +
       '<button type="button" class="btn small ghost" data-action="prod-view" data-view="flow" data-scroll="1">查看自动工艺流程</button></span></div>' +
-      '<div id="proc-rows" class="proc-rows">' + (procRows || '<p class="muted small">还没有工艺步骤</p>') + '</div>' +
+      '<div id="proc-rows" class="proc-rows" data-auto-mat="' + esc(part.materialId || '') + '">' + (procRows || '<p class="muted small">还没有工艺步骤</p>') + '</div>' +
       (!manualProc && procList.length ? '<p class="muted small proc-auto-hint">当前工艺链按部件特征自动生成，与「工艺流程」保持一致；保存部件后写入工艺链。</p>' : '') +
       '<button type="button" class="btn small ghost" data-action="step-add">+ 添加工艺步骤</button></div>' +
       '<label class="field"><span>备注</span><textarea id="edit-part-note" rows="2">' + esc(part.note || '') + '</textarea></label>' +
@@ -657,7 +658,8 @@
     const parts = p.components.filter(function (c) { return c.kind === 'part'; });
     const rows = parts.map(function (c) {
       const m = ui.matById[c.materialId];
-      const manualProc = Array.isArray(c.process) && c.process.some(function (s) { return s && s.step && s.method && s.method !== '无'; });
+      const autoProc = typeof C.isAutoProcess === 'function' ? C.isAutoProcess(c, m) : false;
+      const manualProc = !autoProc;
       const stepList = C.effectiveProcessSteps(c, m);
       const steps = stepList.map(function (s) {
         return '<button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(s.method || '') + '" title="查看工艺说明与来源">' +

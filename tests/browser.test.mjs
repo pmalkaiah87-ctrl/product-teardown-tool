@@ -131,6 +131,7 @@ async function main() {
   check('拆解树渲染', await waitFor("document.querySelectorAll('.tree-row.part').length >= 20"));
   check('部件清单显示人民币市面参考价', await evaluate("(() => { const p = document.querySelector('.tree-row.part .tree-price'); return !!p && p.textContent.indexOf('¥') >= 0; })()"));
   check('部件清单价格明细悬浮提示', await evaluate("(() => { const p = document.querySelector('.tree-row.part .tree-price'); return !!p && (p.getAttribute('title') || '').indexOf('人民币明细') >= 0 && (p.getAttribute('title') || '').indexOf('kg') >= 0 && (p.getAttribute('title') || '').indexOf('/kg') >= 0; })()"));
+  const firstPartId = await evaluate("document.querySelector('.tree-row.part').getAttribute('data-id')");
   await evaluate("document.querySelector('.tree-row.part').click()");
   check('部件详情表单出现', await waitFor("!!document.getElementById('live-score')"));
   check('部件详情显示国内市面材料参考', await evaluate("(() => { const d = document.querySelector('.detail-panel'); return !!d && d.innerText.indexOf('国内市面材料参考') >= 0 && d.innerText.indexOf('材料市面参考价') >= 0; })()"));
@@ -153,10 +154,23 @@ async function main() {
   await evaluate("document.getElementById('mat-compare').scrollIntoView({ block: 'center' })");
   await sleep(120);
   await shotViewport('11-replace-compare.png');
+  await evaluate("(() => { const s = document.getElementById('edit-part-material'); s.value = 'al-6063'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await sleep(150);
+  const syncedChain = await evaluate("Array.from(document.querySelectorAll('#proc-rows .proc-row')).map(r => (r.querySelector('[data-proc-step]').value || '') + '|' + (r.querySelector('[data-proc-method]').value || '')).filter(x => { const a = x.split('|'); return a[0] && a[1] && a[1] !== '无'; }).join('>')");
+  check('手工工艺链换材后保持原链', syncedChain.indexOf('下料|激光切割') >= 0 && syncedChain.indexOf('表面|喷塑') >= 0, syncedChain);
   await evaluate("document.querySelector('[data-action=\"save-part\"]').click()");
   await sleep(400);
   check('保存后出现 toast', await evaluate("document.getElementById('toast').classList.contains('show')"));
   check('保存后替换对比回到当前材料', await waitFor("!!document.querySelector('#mat-compare .mc-single') && document.querySelector('#mat-compare').innerText.indexOf('当前材料') >= 0"));
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
+  await waitFor("!!document.querySelector('.proc-table tr[data-id=\"" + firstPartId + "\"]')");
+  const changedProcChain = await evaluate("(() => { const row = document.querySelector('.proc-table tr[data-id=\"" + firstPartId + "\"]'); return Array.from(row.querySelectorAll('.proc-chain .proc-chip')).map(b => b.getAttribute('data-step') + '|' + b.getAttribute('data-method')).join('>'); })()");
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"flow\"]').click()");
+  await waitFor("!!document.querySelector('.flow-card[data-flow-part=\"" + firstPartId + "\"]')");
+  const changedFlowChain = await evaluate("(() => { const c = document.querySelector('.flow-card[data-flow-part=\"" + firstPartId + "\"]'); return Array.from(c.querySelectorAll('.flow-table .proc-chip')).map(b => b.getAttribute('data-step') + '|' + b.getAttribute('data-method')).join('>'); })()");
+  check('更换材料后材料工艺与工艺流程显示同一新工艺链', changedProcChain === syncedChain && changedFlowChain === syncedChain, changedProcChain + ' vs ' + changedFlowChain);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"structure\"]').click()");
+  await waitFor("document.querySelectorAll('.tree-row.part').length >= 20");
 
   // 新增部件弹窗：初始选材预览、换材对比与撤销
   await evaluate("document.querySelector('[data-action=\"add-part\"]').click()");
@@ -182,6 +196,44 @@ async function main() {
   check('撤销新增部件换材恢复原选', (await evaluate("document.getElementById('np-material').value")) === npFirstMat && await evaluate("!!document.querySelector('#np-compare .mc-single')"));
   await evaluate("document.querySelector('[data-action=\"close-modal\"]').click()");
   check('新增部件弹窗关闭', await waitFor("!document.getElementById('modal').classList.contains('open')"));
+  await evaluate("document.querySelector('[data-action=\"add-part\"]').click()");
+  await waitFor("!!document.getElementById('np-name')");
+  await evaluate("(() => { document.getElementById('np-name').value = '测试同步垫片'; const s = document.getElementById('np-material'); s.value = 'al-6063'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await sleep(120);
+  await evaluate("document.querySelector('[data-action=\"save-new-part\"]').click()");
+  await waitFor("Array.from(document.querySelectorAll('.tree-row.part')).some(r => r.textContent.indexOf('测试同步垫片') >= 0)");
+  const newPartId = await evaluate("Array.from(document.querySelectorAll('.tree-row.part')).find(r => r.textContent.indexOf('测试同步垫片') >= 0).getAttribute('data-id')");
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
+  await waitFor("!!document.querySelector('.proc-table tr[data-id=\"" + newPartId + "\"]')");
+  const newProcChain = await evaluate("(() => { const row = document.querySelector('.proc-table tr[data-id=\"" + newPartId + "\"]'); return Array.from(row.querySelectorAll('.proc-chain .proc-chip')).map(b => b.getAttribute('data-step') + '|' + b.getAttribute('data-method')).join('>'); })()");
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"flow\"]').click()");
+  await waitFor("!!document.querySelector('.flow-card[data-flow-part=\"" + newPartId + "\"]')");
+  const newFlowChain = await evaluate("(() => { const c = document.querySelector('.flow-card[data-flow-part=\"" + newPartId + "\"]'); return Array.from(c.querySelectorAll('.flow-table .proc-chip')).map(b => b.getAttribute('data-step') + '|' + b.getAttribute('data-method')).join('>'); })()");
+  check('新增部件后材料工艺与工艺流程显示同一自动工艺链', newProcChain.length > 0 && newProcChain === newFlowChain, newProcChain + ' vs ' + newFlowChain);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"structure\"]').click()");
+  await waitFor("!!document.querySelector('.tree-row.part')");
+  await waitFor("!!document.querySelector('[data-action=\"delete-part\"][data-id=\"" + newPartId + "\"]')");
+  await evaluate("window.confirm = function () { return true; }");
+  await evaluate("document.querySelector('[data-action=\"delete-part\"][data-id=\"" + newPartId + "\"]').click()");
+  await waitFor("!Array.from(document.querySelectorAll('.tree-row.part')).some(r => r.getAttribute('data-id') === \"" + newPartId + "\")");
+  await evaluate("document.querySelector('.tree-row.part[data-id=\"wp-p3\"]').click()");
+  await waitFor("!!document.getElementById('proc-rows') && document.querySelectorAll('#proc-rows .proc-row').length >= 1");
+  const autoOldChain = await evaluate("Array.from(document.querySelectorAll('#proc-rows .proc-row')).map(r => (r.querySelector('[data-proc-step]').value || '') + '|' + (r.querySelector('[data-proc-method]').value || '')).filter(x => { const a = x.split('|'); return a[0] && a[1] && a[1] !== '无'; }).join('>')");
+  await evaluate("(() => { const s = document.getElementById('edit-part-material'); s.value = 'al-6063'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await sleep(150);
+  const autoNewChain = await evaluate("Array.from(document.querySelectorAll('#proc-rows .proc-row')).map(r => (r.querySelector('[data-proc-step]').value || '') + '|' + (r.querySelector('[data-proc-method]').value || '')).filter(x => { const a = x.split('|'); return a[0] && a[1] && a[1] !== '无'; }).join('>')");
+  check('自动工艺链换材后随新材料重算', autoOldChain !== autoNewChain && autoNewChain.indexOf('表面|阳极氧化') >= 0, autoOldChain + ' -> ' + autoNewChain);
+  await evaluate("document.querySelector('[data-action=\"save-part\"]').click()");
+  await sleep(400);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"process\"]').click()");
+  await waitFor("!!document.querySelector('.proc-table tr[data-id=\"wp-p3\"]')");
+  const autoProcChain = await evaluate("(() => { const row = document.querySelector('.proc-table tr[data-id=\"wp-p3\"]'); return Array.from(row.querySelectorAll('.proc-chain .proc-chip')).map(b => b.getAttribute('data-step') + '|' + b.getAttribute('data-method')).join('>'); })()");
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"flow\"]').click()");
+  await waitFor("!!document.querySelector('.flow-card[data-flow-part=\"wp-p3\"]')");
+  const autoFlowChain = await evaluate("(() => { const c = document.querySelector('.flow-card[data-flow-part=\"wp-p3\"]'); return Array.from(c.querySelectorAll('.flow-table .proc-chip')).map(b => b.getAttribute('data-step') + '|' + b.getAttribute('data-method')).join('>'); })()");
+  check('自动工艺链换材后材料工艺与工艺流程一致', autoProcChain === autoNewChain && autoFlowChain === autoNewChain, autoProcChain + ' vs ' + autoFlowChain);
+  await evaluate("document.querySelector('[data-action=\"prod-view\"][data-view=\"structure\"]').click()");
+  await waitFor("document.querySelectorAll('.tree-row.part').length >= 20");
 
   // 目录产品：平板走步机详情
   await evaluate("location.hash = '#/product/tm-1025101'");

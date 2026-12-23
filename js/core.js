@@ -898,6 +898,33 @@
       .map(function (s) { return { step: s.step, method: s.method, note: s.note || '' }; });
   }
 
+  /* 判断部件当前工艺链是否仍是按部件特征自动推导的结果（含旧版迁移写回的自动链） */
+  function processChainKey(steps) {
+    return (Array.isArray(steps) ? steps : [])
+      .filter(function (s) { return s && s.step && s.method && s.method !== '无'; })
+      .map(function (s) { return s.step + '|' + s.method + '|' + (s.note || ''); })
+      .join('>');
+  }
+
+  function isAutoProcess(part, material) {
+    const p = part || {};
+    const stored = Array.isArray(p.process) ? p.process : [];
+    const storedKey = processChainKey(stored);
+    if (!storedKey) return true;
+    const auto = effectiveProcessSteps(Object.assign({}, p, { process: [] }), material);
+    return storedKey === processChainKey(auto);
+  }
+
+  /* 更换材料后：自动工艺链按新材料重新推导；手工工艺链保持不变 */
+  function syncAutoProcessOnMaterialChange(part, oldMaterial, newMaterial) {
+    if (!part || part.kind !== 'part') return false;
+    if (!isAutoProcess(part, oldMaterial)) return false;
+    const next = effectiveProcessSteps(Object.assign({}, part, { process: [] }), newMaterial);
+    if (JSON.stringify(part.process || []) === JSON.stringify(next)) return false;
+    part.process = next;
+    return true;
+  }
+
   /* 升级/导入迁移：为没有有效工艺链的部件补齐自动工艺链，并写回数据保证两处一致 */
   function fillAutoProcesses(products, materials) {
     const matById = {};
@@ -1416,6 +1443,8 @@
     PROCESS_PARAMS: PROCESS_PARAMS,
     autoProcessSteps: autoProcessSteps,
     effectiveProcessSteps: effectiveProcessSteps,
+    isAutoProcess: isAutoProcess,
+    syncAutoProcessOnMaterialChange: syncAutoProcessOnMaterialChange,
     fillAutoProcesses: fillAutoProcesses,
     autoProcessRoute: autoProcessRoute,
     partCost: partCost,

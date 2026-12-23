@@ -137,3 +137,22 @@ test('有效工艺链与工艺流程同源，迁移为空白部件补齐并保�
   assert.equal(core.fillAutoProcesses([manualProduct], [matById.get('pvc')]), false);
   assert.deepEqual(manual.process, [{ step: '下料', method: '裁切' }]);
 });
+
+test('更换材料时自动工艺链随新材料重算，手工工艺链保持不变', () => {
+  const steel = matById.get('steel-q235');
+  const alu = matById.get('al-6063');
+  const part = { id: 'x', kind: 'part', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 2, materialId: steel.id, process: [] };
+  part.process = core.effectiveProcessSteps(Object.assign({}, part, { process: [] }), steel);
+  assert.equal(core.isAutoProcess(part, steel), true);
+  const before = part.process.map((s) => s.step + '/' + s.method);
+  assert.equal(core.syncAutoProcessOnMaterialChange(part, steel, alu), true);
+  const expected = core.effectiveProcessSteps(Object.assign({}, part, { process: [] }), alu).map((s) => s.step + '/' + s.method);
+  assert.deepEqual(part.process.map((s) => s.step + '/' + s.method), expected);
+  assert.notDeepEqual(part.process.map((s) => s.step + '/' + s.method), before);
+  assert.equal(core.isAutoProcess(part, alu), true);
+
+  const manual = { id: 'm', kind: 'part', name: '跑带', role: '功能件', qty: 1, materialId: steel.id, process: [{ step: '下料', method: '裁切' }] };
+  assert.equal(core.isAutoProcess(manual, steel), false);
+  assert.equal(core.syncAutoProcessOnMaterialChange(manual, steel, alu), false);
+  assert.deepEqual(manual.process, [{ step: '下料', method: '裁切' }]);
+});

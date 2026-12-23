@@ -230,6 +230,62 @@
     });
   }
 
+  /* 自动工艺链跟随材料刷新：仅当当前工艺链仍是自动推导（未被手工改动）时更新 */
+  function procKey(steps) {
+    return (Array.isArray(steps) ? steps : [])
+      .filter(function (s) { return s && s.step && s.method && s.method !== '无'; })
+      .map(function (s) { return s.step + '|' + s.method + '|' + (s.note || ''); })
+      .join('>');
+  }
+
+  function domProcKey() {
+    return Array.from(document.querySelectorAll('#proc-rows .proc-row')).map(function (row) {
+      const step = row.querySelector('[data-proc-step]');
+      const method = row.querySelector('[data-proc-method]');
+      const note = row.querySelector('[data-proc-note]');
+      return (step ? step.value : '') + '|' + (method ? method.value : '') + '|' + (note ? note.value : '');
+    }).filter(function (s) {
+      const a = s.split('|');
+      return a[0] && a[1] && a[1] !== '无';
+    }).join('>');
+  }
+
+  function refreshAutoProcessRowsAfterMaterialChange() {
+    const product = currentProduct();
+    if (!product) return;
+    const part = product.components.filter(function (c) { return c.id === ui.selectedPart; })[0];
+    if (!part) return;
+    const rows = document.getElementById('proc-rows');
+    if (!rows) return;
+    const autoMatId = rows.getAttribute('data-auto-mat') || part.materialId || '';
+    const baseMat = state.materials.filter(function (m) { return m.id === autoMatId; })[0];
+    if (typeof C.isAutoProcess === 'function' && !C.isAutoProcess(part, baseMat)) return;
+    const oldAuto = C.effectiveProcessSteps(Object.assign({}, part, { process: [] }), baseMat);
+    if (domProcKey() !== procKey(oldAuto)) return;
+    const newMatId = val('edit-part-material');
+    const newMat = state.materials.filter(function (m) { return m.id === newMatId; })[0];
+    const draft = Object.assign({}, part, {
+      name: val('edit-part-name') || part.name,
+      role: val('edit-part-role') || part.role,
+      qty: numVal('edit-part-qty', 1),
+      layer: val('edit-part-layer') || '零件',
+      connection: val('edit-part-conn'),
+      materialId: newMatId,
+      process: []
+    });
+    const next = C.effectiveProcessSteps(draft, newMat);
+    rows.innerHTML = next.map(function (s) { return V.procRowHTML(s.step, s.method, s.note); }).join('') ||
+      '<p class="muted small">还没有工艺步骤</p>';
+    rows.setAttribute('data-auto-mat', newMatId || '');
+    const panel = rows.closest('.detail-panel') || document;
+    const hint = panel.querySelector('.proc-auto-hint');
+    if (next.length && !hint) {
+      rows.insertAdjacentHTML('afterend', '<p class="muted small proc-auto-hint">当前工艺链按部件特征自动生成，与「工艺流程」保持一致；保存部件后写入工艺链。</p>');
+    } else if (!next.length && hint) {
+      hint.remove();
+    }
+  }
+
   /* 新增子配件弹窗：初始材料选择 / 切换时的材料预览与替换对比 */
   function refreshNewPartPreview() {
     const host = document.getElementById('np-compare');
@@ -263,6 +319,7 @@
   function savePart() {
     const product = currentProduct();
     if (!product) return;
+    refreshAutoProcessRowsAfterMaterialChange();
     const part = product.components.filter(function (c) { return c.id === ui.selectedPart; })[0];
     if (!part) return;
     part.name = val('edit-part-name') || part.name;
@@ -1232,7 +1289,7 @@
         break;
       case 'use-material': {
         const sel = document.getElementById('edit-part-material');
-        if (sel) { sel.value = el.getAttribute('data-mat'); refreshPartPreview(); }
+        if (sel) { sel.value = el.getAttribute('data-mat'); refreshPartPreview(); refreshAutoProcessRowsAfterMaterialChange(); }
         break;
       }
       case 'new-product': openProductModal(null); break;
@@ -1266,6 +1323,10 @@
         const mat = state.materials.filter(function (m) { return m.id === id; })[0];
         if (prod && part && mat && part.materialId !== id) {
           const prev = part.materialId || '';
+          const prevMat = state.materials.filter(function (m) { return m.id === prev; })[0];
+          if (typeof C.syncAutoProcessOnMaterialChange === 'function') {
+            C.syncAutoProcessOnMaterialChange(part, prevMat, mat);
+          }
           part.materialId = id;
           ui.drawerCtx = { productId: prod.id, partId: part.id };
           ui.drawerUndo = { productId: prod.id, partId: part.id, fromId: prev, toId: id };
@@ -1280,6 +1341,11 @@
         const part = prod && (prod.components || []).filter(function (c) { return c.id === el.getAttribute('data-part'); })[0];
         const undo = ui.drawerUndo;
         if (prod && part && undo && undo.partId === part.id) {
+          const curMat = state.materials.filter(function (m) { return m.id === part.materialId; })[0];
+          const restoreMat = state.materials.filter(function (m) { return m.id === undo.fromId; })[0];
+          if (typeof C.syncAutoProcessOnMaterialChange === 'function') {
+            C.syncAutoProcessOnMaterialChange(part, curMat, restoreMat);
+          }
           part.materialId = undo.fromId;
           const name = (state.materials.filter(function (m) { return m.id === undo.fromId; })[0] || {}).name || '原材';
           ui.drawerUndo = null;
@@ -1397,7 +1463,10 @@
         const label = document.getElementById('ws-budget-val');
         if (label) label.textContent = e.target.value;
       }
-      if (e.target.id === 'edit-part-material') refreshPartPreview();
+      if (e.target.id === 'edit-part-material') {
+        refreshPartPreview();
+        refreshAutoProcessRowsAfterMaterialChange();
+      }
       if (e.target.id === 'np-role') refreshNewPartPreview();
       if (e.target.id === 'np-material') {
         const prev = ui.npLastMaterial || '';
