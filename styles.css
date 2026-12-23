@@ -1276,7 +1276,16 @@ main#app { max-width: none; padding: 0; margin: 0; }
 .flow-summary span { display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 8px; border-radius: 8px; background: #fbfaf7; border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
 .flow-summary b { color: var(--ink); font-size: 12px; }
 .flow-note { margin: 8px 0 0; line-height: 1.55; }
+.flow-care { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; margin-top: 10px; }
+.flow-care-col { background: #fbfaf7; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.flow-care-col.risk { background: #fffaf5; border-color: #f3ddcb; }
+.flow-care-col h4 { margin: 0 0 6px; font-size: 12px; color: var(--ink); }
+.flow-care-col.risk h4 { color: #a34f1d; }
+.flow-care-col ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
+.flow-care-col li { font-size: 11.5px; line-height: 1.55; color: #5f5a54; }
+.flow-care-col li b { color: var(--ink); font-weight: 600; }
 .flow-disclaimer { margin: 14px 0 0; line-height: 1.6; }
 @media (max-width: 900px) {
   .flow-grid { grid-template-columns: 1fr; }
+  .flow-care { grid-template-columns: 1fr; }
 }

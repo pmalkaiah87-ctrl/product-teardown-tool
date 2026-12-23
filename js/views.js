@@ -714,6 +714,14 @@
           '<td>' + esc(fmtFlowRange(s.yieldLow, s.yieldHigh, '%')) + '</td>' +
           '</tr>';
       }).join('');
+      const careHtml = '<div class="flow-care">' +
+        '<div class="flow-care-col"><h4>关键控制点 / 注意事项</h4><ul>' +
+        (r.controls || []).map(function (c) {
+          return '<li><b>' + esc(c.step + ' · ' + c.method) + '</b>：' + esc(c.text) + '</li>';
+        }).join('') + '</ul></div>' +
+        '<div class="flow-care-col risk"><h4>成本 / 产能风险</h4><ul>' +
+        (r.risks || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
+        '</ul></div></div>';
       return '<article class="flow-card" data-flow-part="' + esc(c.id) + '">' +
         '<div class="flow-head"><div class="flow-title"><span class="flow-idx">' + String(idx + 1).padStart(2, '0') + '</span>' +
         '<b>' + esc(c.name) + '</b><span class="chip">' + esc(c.role || '未定角色') + '</span>' +
@@ -730,7 +738,7 @@
         '<span>参考产能（单工位 8h 班） <b>' + (r.capacityLow != null ? esc(r.capacityLow + '–' + r.capacityHigh + ' 件/班') : '—') + '</b></span>' +
         '<span>参考人工成本 <b>' + (r.laborCostHigh > 0 ? esc('¥' + fmtFlowRange(r.laborCostLow, r.laborCostHigh, '/件')) : '—') + '</b></span>' +
         '</div>' +
-        '<p class="flow-note muted small">' + esc(r.note) + '</p>' +
+        careHtml +
         '</article>';
     }).join('');
     return '<section class="panel flow-panel">' +

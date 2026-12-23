@@ -754,6 +754,114 @@
     '老化测试': { equip: '老化测试台', hours: [0.05, 0.2], yield: [97, 99.5] }
   };
 
+  /* 各工艺方法的通用生产关注点与风险提示（通识整理，需按实际产线校准） */
+  const PROCESS_CARE = {
+    '激光切割': {
+      control: '首件确认功率、速度与焦点，检查切口挂渣、毛刺与热影响区，孔位用检具校验。',
+      risk: '薄板易热变形，割嘴/镜片损耗与辅助气体持续消耗；厚板降速拉长节拍，排料不佳会抬高材料损耗。'
+    },
+    '锯切': {
+      control: '确认锯片规格、送料定位与夹紧，首件测量长度与角度，并清理毛刺。',
+      risk: '锯片磨损和换型调机占机时；切口偏斜或长度超差会批次返工，型材利用率低会抬高材料成本。'
+    },
+    '冲压': {
+      control: '首件确认模具间隙、定位与冲裁毛刺，按批次抽检尺寸，防止压伤与漏冲。',
+      risk: '模具磨损、换模与调试占机时，小批量摊销高；毛刺/压伤需返工，模具状态不佳可能连批不良并停线修模。'
+    },
+    '裁切': {
+      control: '确认裁切尺寸、叠层厚度与定位基准，首件核对尺寸与切口平整度。',
+      risk: '多层叠裁层间滑移会造成尺寸偏差与换刀停机；软性或卷料回弹会导致裁片尺寸波动、返工补裁。'
+    },
+    '折弯': {
+      control: '核对折弯线、方向与顺序，首件用检具确认角度与回弹补偿，检查压痕与开裂。',
+      risk: '折弯顺序错误或回弹补偿不足会造成批量角度超差而返工；换模与调机占机时，小批量单件摊销偏高。'
+    },
+    '注塑': {
+      control: '首件确认模温、注塑压力/保压、冷却时间及缩水/飞边，关键尺寸与外观按封样检验。',
+      risk: '换模、调机与试模占用注塑机产能，小批量首件损耗高；缩水、熔接痕、缺胶等不良会带来返工与回料比例上升。'
+    },
+    '挤出': {
+      control: '监控挤出温度、螺杆转速与牵引速度，首件核对截面尺寸、直线度与表面外观。',
+      risk: '开机过渡料与换型清扫造成材料/工时损失；牵引速度与冷却不足会尺寸波动，批量不良需停机返工。'
+    },
+    '压铸': {
+      control: '首件检查模温、压射压力、脱模剂及气孔/缩孔，关键尺寸和外观封样确认。',
+      risk: '压铸机节拍长、换模调机成本高；气孔/缩孔/变形等不良需打磨返工或报废，小批量单件成本明显上升。'
+    },
+    '发泡': {
+      control: '首件确认配方计量、模温/料温、熟化时间与泡孔密度/塌泡，尺寸与硬度按样件确认。',
+      risk: '熟化与废品率受温湿度、配比影响，返工困难；模具/产线节拍较长，换型清模与首件废料会摊高小批量成本。'
+    },
+    '焊接': {
+      control: '首件确认电流/气压、焊点位置与熔深，检查虚焊、烧穿、变形与焊渣，必要时做破坏性抽检。',
+      risk: '焊接返工需打磨/补焊甚至报废，返工工时和二次表面处理成本高；焊接工位工时上限通常是金属结构件瓶颈，可用夹具或多工位缓解。'
+    },
+    '螺栓': {
+      control: '确认扭矩、防松措施与紧固顺序，首件复核贴合、滑丝与漏装。',
+      risk: '漏装或扭矩不足会引发总装返工与售后风险；人工锁付节拍随件数线性增长，多件时会占用装配产能。'
+    },
+    '铆接': {
+      control: '确认铆钉规格、孔径配合与铆接高度/平面度，首件检查铆接强度与外观。',
+      risk: '铆接不良需拆解重做并报废铆钉，返工可能破坏工件；铆枪/工位节拍与换模影响产能，需防漏铆与防错。'
+    },
+    '卡扣': {
+      control: '确认卡扣配合尺寸、装配方向与到位手感/卡紧力，首件检查歪斜、断裂与漏装。',
+      risk: '配合公差不当会造成装配困难或脱扣，批量返工需整件拆装；人工按压节拍受限，疲劳误差可能带来漏装风险。'
+    },
+    '胶接': {
+      control: '确认表面清洁、胶种/配比、涂胶量与压合/固化时间，首件检查剥离或剪切强度。',
+      risk: '固化等待、失效胶或未固化会导致返工且难以无损拆解；胶水有效期与点胶设备维护影响节拍，表面处理不到位会整批开胶。'
+    },
+    '缝制': {
+      control: '确认针距、线张力、缝线规格与缝份，首件检查起皱、跳针与断线。',
+      risk: '缝制不良需拆线返工并损伤面料；缝纫工位效率受工序拆分与工人熟练度影响，换线调机影响产能。'
+    },
+    '喷塑': {
+      control: '确认前处理除油除锈、膜厚、固化温度/时间与色差，首件检查附着力、流挂与漏喷。',
+      risk: '前处理或固化不到位会造成附着力差和批量返喷；涂装线挂具容量与颜色切换增加换型损耗，外协排期会影响交期。'
+    },
+    '电镀': {
+      control: '确认前处理、镀液成分/温度/电流密度、镀层厚度与外观，首件做附着力与盐雾抽检。',
+      risk: '电镀外协与环保管控影响交付节拍，批量起订和排期可能成为瓶颈；镀层不良需退镀重镀，成本与报废风险高。'
+    },
+    '阳极氧化': {
+      control: '确认脱脂/碱蚀/氧化/封孔槽液与温度、氧化时间、膜厚与色差，首件检查附着力与封孔质量。',
+      risk: '氧化膜厚、色差或封孔不良需退膜返工，槽液维护与排期影响交期；颜色批次切换和挂具装载量限制产能，外协起订量会拉高小批量成本。'
+    },
+    '喷涂': {
+      control: '确认前处理、漆膜厚度、喷涂压力/距离、流平与烘烤条件，首件检查色差、橘皮与附着力。',
+      risk: '开漆调色与清洗换色产生首件损耗，小批量换色成本高；流挂、颗粒、色差需打磨返喷，返工率会推高人工与材料成本。'
+    },
+    '无': {
+      control: '无需表面处理时确认材料本身外观与防腐要求是否满足，保留来料检验记录。',
+      risk: '省去表面处理可降本，但若使用环境有潮湿或耐候要求，后期锈蚀或外观不良可能导致售后更换，反而推高总成本。'
+    },
+    '预装': {
+      control: '确认零件齐套、装配顺序与定位防错，首件检查松紧度、方向与外观。',
+      risk: '漏装或错装到总装才暴露会造成拆装返工；预装节拍受齐套度与工位平衡影响，瓶颈工位会限制整线产能。'
+    },
+    '总装': {
+      control: '确认物料齐套、装配顺序、紧固扭矩与线束走向，执行防错自检并记录序列号。',
+      risk: '总装返工往往需拆解多道工序，工时与物料损失大；工位平衡不佳、缺件等待与返修会直接压低产能，终检不良会放大售后成本。'
+    },
+    '调试': {
+      control: '确认电压、功能、行程、噪声与温升，按测试清单逐项记录，首件与异常件复测。',
+      risk: '调试与返修共用测试工位，异常件多时会挤占产能；未通过需返工拆修，调试工时波动会延长交付周期。'
+    },
+    '全检': {
+      control: '按检验规范与检具逐件检查关键尺寸、外观和功能，记录不良类型并隔离，防止漏检与误判。',
+      risk: '全检人工工时随数量线性增加，容易成为出货前瓶颈；标准不清或检具磨损会造成漏检/误判，带来客诉与批量返工。'
+    },
+    '抽检': {
+      control: '按抽样方案（如 GB/T 2828.1）确定抽样数量与判定标准，记录批次和检具状态。',
+      risk: '抽检工时短但对来料质量依赖高；批次不良率上升或客诉加严时会转为全检，人工成本与交期都会上升。'
+    },
+    '老化测试': {
+      control: '确认通电时长、负载与温升、功能及噪声，记录异常并隔离，同时确认测试架位与老化时间。',
+      risk: '老化测试占用固定架位与时间，测试架数量和通电时长决定在制品积压与产能上限；异常品返修与重测会拉长交付周期。'
+    }
+  };
+
   function roundFlow(n, digits) {
     const f = Math.pow(10, digits == null ? 3 : digits);
     return Math.round((Number(n) || 0) * f) / f;
@@ -949,6 +1057,56 @@
   }
 
   /* 生成带设备/工时/良率参考区间的部件级自动工艺流程 */
+  function processCareFor(part, steps, summary) {
+    const controls = [];
+    const seenControl = {};
+    steps.forEach(function (s) {
+      const care = PROCESS_CARE[s.method];
+      if (!care || seenControl[s.method]) return;
+      seenControl[s.method] = true;
+      controls.push({ step: s.step, method: s.method, text: care.control });
+    });
+    const priority = { '连接': 1, '表面': 2, '装配': 3, '检验': 4, '成型': 5, '下料': 6 };
+    const pickedControls = controls.slice().sort(function (a, b) {
+      return (priority[a.step] || 9) - (priority[b.step] || 9);
+    }).slice(0, 4);
+
+    const risks = [];
+    if (steps.length) {
+      const bottleneck = steps.reduce(function (a, b) { return b.hoursHigh > (a ? a.hoursHigh : -1) ? b : a; }, null);
+      if (bottleneck && bottleneck.hoursHigh > 0) {
+        const cap = Math.floor(8 / bottleneck.hoursHigh * bottleneck.yieldLow / 100);
+        const pct = summary.unitHoursHigh > 0 ? Math.round(bottleneck.hoursHigh / summary.unitHoursHigh * 100) : 0;
+        risks.push('设备瓶颈：' + bottleneck.step + '·' + bottleneck.method + '（' + bottleneck.equipment + '）工时上限 ' + roundFlow(bottleneck.hoursHigh, 3) + ' h/件（参考区间），约占单件工时上限的 ' + pct + '%，单工位 8h 班估算约 ' + cap + ' 件/班。');
+      }
+      const worst = steps.reduce(function (a, b) { return b.yieldLow < (a ? a.yieldLow : 101) ? b : a; }, null);
+      if (worst && worst.yieldLow < 98) {
+        risks.push('返工风险：' + worst.step + '·' + worst.method + ' 参考良率下限 ' + worst.yieldLow + '%，整条路线累计良率下限 ' + summary.yieldLow + '%、投料系数上限 ' + summary.inputFactorHigh + ' 倍；需预留补料与返工工时，返工可能波及前后工序。');
+      }
+      const methodRisks = steps.filter(function (s) { return PROCESS_CARE[s.method] && PROCESS_CARE[s.method].risk; })
+        .map(function (s) { return { step: s, score: (100 - s.yieldLow) * 2 + s.hoursHigh * 100 }; })
+        .sort(function (a, b) { return b.score - a.score || b.step.hoursHigh - a.step.hoursHigh; });
+      const seenRisk = {};
+      let added = 0;
+      methodRisks.forEach(function (r) {
+        if (added >= 2 || seenRisk[r.step.method]) return;
+        seenRisk[r.step.method] = true;
+        risks.push('工艺风险（' + r.step.step + '·' + r.step.method + '）：' + PROCESS_CARE[r.step.method].risk);
+        added += 1;
+      });
+    }
+    if (summary.qty >= 4) {
+      risks.push('批量放大：每台 ×' + summary.qty + ' 件，单件工时与良率波动会按件数放大到整台成本与产能，建议做工序平衡与批量抽检。');
+    }
+    if (summary.hasManual) {
+      risks.push('当前沿用已录入工艺链，设备、工时与良率仍为参考区间，需用实际产线或供应商数据校准。');
+    }
+    if (!risks.length) {
+      risks.push('按当前部件特征未识别到突出风险，建议首件确认并用实际产线数据校准。');
+    }
+    return { controls: pickedControls, risks: risks.slice(0, 4) };
+  }
+
   function autoProcessRoute(part, material) {
     const p = part || {};
     const m = material || {};
@@ -980,6 +1138,13 @@
     basis.push(hasManual ? '工艺：沿用已录入工艺链' : '工艺：按部件特征自动推断');
     const capacityLow = unitHoursHigh > 0 ? Math.floor(8 / unitHoursHigh * yieldLow) : null;
     const capacityHigh = unitHoursLow > 0 ? Math.floor(8 / unitHoursLow * yieldHigh) : null;
+    const care = processCareFor(p, steps, {
+      unitHoursHigh: roundFlow(unitHoursHigh, 3),
+      yieldLow: roundFlow(yieldLow * 100, 1),
+      inputFactorHigh: roundFlow(1 / (yieldLow || 1), 2),
+      qty: qty,
+      hasManual: hasManual
+    });
     return {
       estimate: true,
       steps: steps,
@@ -998,6 +1163,8 @@
       laborCostLow: roundFlow(unitHoursLow * PROCESS_LABOR_RATE_CNY, 2),
       laborCostHigh: roundFlow(unitHoursHigh * PROCESS_LABOR_RATE_CNY, 2),
       laborRate: PROCESS_LABOR_RATE_CNY,
+      controls: care.controls,
+      risks: care.risks,
       note: PROCESS_ROUTE_DISCLAIMER
     };
   }
@@ -1441,6 +1608,7 @@
     PROCESS_LABOR_RATE_CNY: PROCESS_LABOR_RATE_CNY,
     PROCESS_ROUTE_DISCLAIMER: PROCESS_ROUTE_DISCLAIMER,
     PROCESS_PARAMS: PROCESS_PARAMS,
+    PROCESS_CARE: PROCESS_CARE,
     autoProcessSteps: autoProcessSteps,
     effectiveProcessSteps: effectiveProcessSteps,
     isAutoProcess: isAutoProcess,

@@ -88,6 +88,12 @@ test('按部件特征自动生成工艺流程：设备、工时、良率均为�
   assert.ok(route.laborCostLow > 0 && route.laborCostLow === Math.round(route.unitHoursLow * 45 * 100) / 100);
   assert.ok(route.capacityLow > 0 && route.capacityHigh > route.capacityLow);
   assert.ok(route.note.indexOf('估算参考区间') >= 0);
+  assert.ok(route.controls.length >= 2 && route.controls.length <= 4, '关键控制点数量异常');
+  assert.ok(route.controls.some((c) => c.method === '焊接'), '应包含焊接控制点');
+  assert.ok(route.controls.some((c) => c.method === '喷塑'), '应包含喷塑控制点');
+  assert.ok(route.risks.some((r) => r.indexOf('设备瓶颈') >= 0 && r.indexOf('焊接') >= 0), '应提示焊接设备瓶颈');
+  assert.ok(route.risks.some((r) => r.indexOf('返工风险') >= 0 && r.indexOf('焊接') >= 0), '应提示焊接返工风险');
+  assert.ok(route.risks.some((r) => r.indexOf('工艺风险') >= 0), '应包含工艺风险提示');
 });
 
 test('自动工艺规则覆盖塑料外观件、标准件与手工工艺链优先', () => {
@@ -117,6 +123,8 @@ test('PROCESS_PARAMS 覆盖 PROCESS_LIBRARY 的全部方法', () => {
     assert.ok(p.equip && p.equip.length >= 1);
     assert.ok(Array.isArray(p.hours) && p.hours.length === 2 && p.hours[1] >= p.hours[0]);
     assert.ok(Array.isArray(p.yield) && p.yield.length === 2 && p.yield[1] >= p.yield[0] && p.yield[1] <= 100);
+    const care = core.PROCESS_CARE[m];
+    assert.ok(care && care.control && care.control.length >= 8 && care.risk && care.risk.length >= 8, '缺少工艺关注点/风险：' + m);
   });
 });
 
