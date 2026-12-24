@@ -571,6 +571,10 @@ async function main() {
   check('侧边栏导航已改名为产品拆解', await evaluate("document.querySelector('.side-link[href=\"#/autofill\"]').innerText.trim() === '产品拆解' && document.querySelector('.sidebar').innerText.indexOf('自动补全') < 0"));
   check('产品拆解助手标题与面包屑正确', await evaluate("document.querySelector('.page-head h1').innerText.trim() === '产品拆解助手' && document.querySelector('.crumbs').innerText.indexOf('产品拆解') >= 0"));
   check('页面旧文案自动补全已清除', await evaluate("document.body.innerText.indexOf('自动补全') < 0"));
+  check('拆解流程引导初始位于第1步', await evaluate("!!document.getElementById('af-guide') && document.querySelectorAll('.af-stepper .af-step').length === 4 && document.getElementById('af-step-1').classList.contains('active') && document.getElementById('af-progress-text').innerText.indexOf('第 1 / 4 步') >= 0 && document.getElementById('af-chip-state').innerText.indexOf('还需补充素材') >= 0"));
+  await evaluate("window.scrollTo(0, 0)");
+  await sleep(180);
+  await shot('19-autofill-guide.png');
   const AI_STUB = {
     provider: 'dashscope:qwen3-vl-plus', title: '链接抓取折叠走步机 静音款',
     category: 'fitness', categoryName: '健身器材', subCategory: '走步机',
@@ -589,6 +593,8 @@ async function main() {
   await evaluate(`(() => {
     window.__origFetch = window.fetch;
     window.__lastAnalyze = null;
+    window.__failAnalyze = false;
+    window.__resolveAnalyze = null;
     window.__aiStub = ${JSON.stringify(AI_STUB)};
     window.fetch = function (u, o) {
       const url = String(u);
@@ -602,14 +608,28 @@ async function main() {
       }
       if (url.indexOf('/api/analyze') >= 0) {
         window.__lastAnalyze = JSON.parse((o && o.body) || '{}');
-        return Promise.resolve(new Response(JSON.stringify(window.__aiStub), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        if (window.__failAnalyze) {
+          return Promise.resolve(new Response(JSON.stringify({ error: '模型服务繁忙（测试）' }), { status: 500, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return new Promise(function (resolve) {
+          window.__resolveAnalyze = function () {
+            window.__resolveAnalyze = null;
+            resolve(new Response(JSON.stringify(window.__aiStub), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          };
+        });
       }
       return window.__origFetch.call(window, u, o);
     };
   })()`);
   await evaluate("document.getElementById('af-api').value = 'http://mock.local'");
-  await evaluate("document.getElementById('af-link').value = 'https://detail.1688.com/offer/123456789.html'");
+  await evaluate("(function () { const l = document.getElementById('af-link'); l.value = 'https://detail.1688.com/offer/123456789.html'; l.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  check('填写商品链接后流程进入第2步', await evaluate("document.getElementById('af-step-1').classList.contains('done') && document.getElementById('af-step-2').classList.contains('active') && document.getElementById('af-chip-link').innerText.indexOf('已填写') >= 0 && document.getElementById('af-progress-text').innerText.indexOf('第 2 / 4 步') >= 0"));
   await evaluate("document.querySelector('[data-action=\"af-link\"]').click()");
+  check('识图拆解时显示进度提示并禁用输入', await waitFor("!!document.getElementById('af-busy') && document.getElementById('af-busy').innerText.indexOf('正在识图拆解') >= 0 && document.querySelector('[data-action=\"af-analyze\"]').disabled && document.querySelector('[data-action=\"af-link\"]').disabled && document.getElementById('af-elapsed').innerText.indexOf('已用时') >= 0 && document.getElementById('af-step-2').classList.contains('active')"));
+  await sleep(1200);
+  check('处理进度计时持续更新', (await evaluate("document.getElementById('af-elapsed').innerText")).indexOf('已用时') >= 0 && (await evaluate("document.getElementById('af-elapsed').innerText")).match(/\d+ 秒/) !== null);
+  await shot('20-autofill-busy.png');
+  await evaluate("window.__resolveAnalyze && window.__resolveAnalyze()");
   check('链接抓取后调用 /api/analyze 并生成草稿', await waitFor("document.querySelectorAll('[data-action=\"af-field\"]').length >= 3 && document.querySelectorAll('[data-action=\"af-part-confirm\"]').length >= 5"));
   check('识图请求带上了图片与页面参数', await evaluate("!!window.__lastAnalyze && window.__lastAnalyze.image === 'https://example.com/a.jpg' && window.__lastAnalyze.params['承重'] === '100 kg'"));
   check('链接标题回填产品名称', (await evaluate("document.getElementById('af-name').value")).indexOf('链接抓取折叠走步机') >= 0);
@@ -618,6 +638,10 @@ async function main() {
   check('链接参数进入规格字段', await evaluate("Array.from(document.querySelectorAll('[data-field]')).some(function (el) { return el.getAttribute('data-field') === 'spec:承重' && el.value === '100 kg'; })"));
   check('草稿来自 AI 识图拆解而非模板', await evaluate("document.body.innerText.indexOf('BOM（AI 识图拆解）') >= 0 && document.body.innerText.indexOf('图片中部黑色环形带') >= 0 && document.body.innerText.indexOf('模型：dashscope:qwen3-vl-plus') >= 0 && document.body.innerText.indexOf('模板：') < 0"));
   check('AI 材质建议与材料匹配展示', await evaluate("document.body.innerText.indexOf('AI 建议：PVC 聚氯乙烯') >= 0"));
+  check('草稿阶段流程进入第3步并显示确认进度', await evaluate("!document.getElementById('af-busy') && document.getElementById('af-step-2').classList.contains('done') && document.getElementById('af-step-3').classList.contains('active') && document.getElementById('af-confirm-progress').innerText.indexOf('项已确认') >= 0 && document.getElementById('af-confirm-progress').innerText.indexOf('字段 0/') >= 0 && document.getElementById('af-confirm-progress').innerText.indexOf('部件 0/') >= 0 && document.querySelector('[data-action=\"af-save\"]').disabled"));
+  await evaluate("document.querySelector('[data-action=\"af-field\"]').click()");
+  await sleep(160);
+  check('勾选确认项后确认进度更新', await evaluate("document.getElementById('af-confirm-progress').innerText.indexOf('字段 1/') >= 0 && document.getElementById('af-confirm-progress').innerText.indexOf('1 / ') >= 0"));
   const afBefore = await evaluate("document.querySelector('select[data-action=\"af-part-material\"]').value");
   await evaluate(`(() => {
     const s = document.querySelector('select[data-action="af-part-material"]');
@@ -633,10 +657,19 @@ async function main() {
   check('撤销 AI 草稿替换恢复原材', afBefore === (await evaluate("document.querySelector('select[data-action=\"af-part-material\"]').value")) && await evaluate("!document.querySelector('.af-compare')"));
   await evaluate("document.querySelector('[data-action=\"af-reset\"]').click()");
   await waitFor("!!document.getElementById('af-name')");
-  await evaluate("document.getElementById('af-name').value = '测试折叠走步机'");
-  await evaluate("document.getElementById('af-paste').value = '测试折叠走步机\\n价格：268 元\\n供应商：测试供应商\\n材质：Q235钢管\\n承重：100kg'");
+  check('重新开始后流程回到第1步并清空错误', await evaluate("document.getElementById('af-step-1').classList.contains('active') && document.getElementById('af-progress-text').innerText.indexOf('第 1 / 4 步') >= 0 && !document.querySelector('.af-error')"));
+  await evaluate("(function () { const n = document.getElementById('af-name'); n.value = '测试折叠走步机'; n.dispatchEvent(new Event('input', { bubbles: true })); const p = document.getElementById('af-paste'); p.value = '测试折叠走步机\\n价格：268 元\\n供应商：测试供应商\\n材质：Q235钢管\\n承重：100kg'; p.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  check('填写名称后流程进入第2步', await evaluate("document.getElementById('af-step-2').classList.contains('active') && document.getElementById('af-chip-text').innerText.indexOf('已填写') >= 0"));
+  await evaluate("window.__failAnalyze = true");
   await evaluate("document.querySelector('[data-action=\"af-analyze\"]').click()");
+  check('识图失败显示错误提示并保留输入', await waitFor("!!document.querySelector('.af-error') && document.querySelector('.af-error').innerText.indexOf('模型服务繁忙（测试）') >= 0 && !document.getElementById('af-busy') && document.getElementById('af-name').value === '测试折叠走步机' && document.getElementById('af-step-2').classList.contains('active')"));
+  check('失败后按钮恢复可重试', await evaluate("!document.querySelector('[data-action=\"af-analyze\"]').disabled"));
+  await evaluate("window.__failAnalyze = false");
+  await evaluate("document.querySelector('[data-action=\"af-analyze\"]').click()");
+  check('重试后再次显示识图进度', await waitFor("!!document.getElementById('af-busy') && document.getElementById('af-busy').innerText.indexOf('正在识图拆解') >= 0"));
+  await evaluate("window.__resolveAnalyze && window.__resolveAnalyze()");
   check('名称 + 粘贴文本触发 AI 识图拆解', await waitFor("document.querySelectorAll('[data-action=\"af-field\"]').length >= 3 && document.querySelectorAll('[data-action=\"af-part-confirm\"]').length >= 5"));
+  check('重试成功清除错误', await evaluate("!document.querySelector('.af-error') && document.getElementById('af-step-3').classList.contains('active')"));
   check('草稿包含 6 个 AI 部件', (await evaluate("document.querySelectorAll('[data-action=\"af-part-confirm\"]').length")) === 6);
   check('草稿展示 AI 警告', await evaluate("document.body.innerText.indexOf('跑板厚度看不清') >= 0"));
   await sleep(200);
@@ -644,6 +677,7 @@ async function main() {
   await evaluate("document.querySelector('[data-action=\"af-confirm-all\"]').click()");
   await sleep(300);
   check('全部确认后生成按钮可用', await evaluate("!document.querySelector('[data-action=\"af-save\"]').disabled"));
+  check('全部确认后流程进入第4步', await evaluate("document.getElementById('af-step-3').classList.contains('done') && document.getElementById('af-step-4').classList.contains('active') && document.getElementById('af-confirm-progress').innerText.indexOf('全部确认完成') >= 0 && document.getElementById('af-progress-text').innerText.indexOf('第 4 / 4 步') >= 0"));
   await evaluate("document.querySelector('[data-action=\"af-save\"]').click()");
   check('生成产品并进入详情', await waitFor("document.body.innerText.indexOf('测试折叠走步机') >= 0 && !!document.querySelector('.hero-media')"));
 

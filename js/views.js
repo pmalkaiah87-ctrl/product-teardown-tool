@@ -1700,9 +1700,74 @@
     return '<span class="score-chip ' + x[1] + '">' + x[0] + '</span>';
   }
 
+  function afDraftStats(draft) {
+    const fields = draft.fields || [];
+    const parts = (draft.components || []).filter(function (c) { return c.kind === 'part'; });
+    const fieldsDone = fields.filter(function (f) { return f.confirmed; }).length;
+    const partsDone = parts.filter(function (c) { return c.confirmed; }).length;
+    const total = fields.length + parts.length;
+    const done = fieldsDone + partsDone;
+    return {
+      fieldsTotal: fields.length, fieldsDone: fieldsDone,
+      partsTotal: parts.length, partsDone: partsDone,
+      total: total, done: done,
+      allFields: fieldsDone === fields.length, allParts: partsDone === parts.length,
+      allOk: total > 0 ? done === total : true
+    };
+  }
+
   function autofillPage(state, ui) {
     const a = ui.auto || {};
     const draft = a.draft || null;
+    const busy = ui.afBusy || null;
+    const error = a.error || '';
+    const stats = draft ? afDraftStats(draft) : null;
+    const hasImg = !!a.image;
+    const hasText = !!(a.name || a.pasted);
+    const hasLink = !!(a.link || '').trim();
+    const canAnalyze = hasImg || hasText;
+    let active = 1;
+    const done = [false, false, false, false];
+    if (busy) { active = 2; done[0] = true; }
+    else if (draft) {
+      active = stats.allOk ? 4 : 3;
+      done[0] = true; done[1] = true; done[2] = stats.allOk;
+    } else if (hasImg || hasText || hasLink) { active = 2; done[0] = true; }
+    const stepDefs = [
+      { title: '准备素材', desc: '上传产品图，或填写名称/粘贴页面文本；也可以粘贴商品链接自动抓取。' },
+      { title: 'AI 识图拆解', desc: '通义千问 VL 识图拆解部件、层级、材料建议与依据。' },
+      { title: '校对与确认', desc: '逐项校对字段与 BOM，勾选确认后才可生成产品。' },
+      { title: '生成产品', desc: '写入产品库，进入拆解工作台继续分析。' }
+    ];
+    const stepsHtml = stepDefs.map(function (s, i) {
+      const state = done[i] ? 'done' : (i + 1 === active ? 'active' : 'todo');
+      const stateLabel = state === 'done' ? '已完成 ✓' : (state === 'active' ? '进行中' : '待开始');
+      return '<div class="af-step ' + state + '" id="af-step-' + (i + 1) + '">' +
+        '<div class="af-step-top"><span class="af-step-num">' + (state === 'done' ? '✓' : (i + 1)) + '</span><b>' + s.title + '</b>' +
+        '<span class="af-step-state" id="af-step-state-' + (i + 1) + '">' + stateLabel + '</span></div>' +
+        '<p>' + s.desc + '</p></div>';
+    }).join('');
+    let nextText = '';
+    if (busy) nextText = '正在处理中，请稍候…完成后会自动进入下一步。';
+    else if (draft) {
+      if (stats.allOk) nextText = '第 4 步：全部确认完成，点击「生成产品」写入产品库并进入拆解工作台。';
+      else nextText = '第 3 步：还有 ' + (stats.total - stats.done) + ' 项未确认（字段 ' + (stats.fieldsTotal - stats.fieldsDone) + ' 项、部件 ' + (stats.partsTotal - stats.partsDone) + ' 项），全部确认后才能生成产品。';
+    } else if (hasImg || hasText || hasLink) nextText = '第 2 步：点击「AI 识图拆解」生成草稿；填写了商品链接时，可先点「抓取链接」自动抓取后再拆解。';
+    else nextText = '第 1 步：先上传产品图片；没有图片时，填写产品名称或粘贴页面文本也可以开始拆解。';
+    const elapsed = busy && busy.startedAt ? Math.max(0, Math.floor((Date.now() - busy.startedAt) / 1000)) : 0;
+    const busyHtml = busy ? '<div class="af-busy" id="af-busy" role="status" aria-live="polite">' +
+      '<span class="af-spinner" aria-hidden="true"></span>' +
+      '<div class="af-busy-main"><b>' + esc(busy.label || '正在处理…') + '</b>' +
+      '<div class="muted small">' + esc(busy.detail || '') + '</div>' +
+      '<div class="muted small">模型通常需要 30–60 秒；Render 免费实例休眠后首次可能更久，处理中请不要重复点击。</div></div>' +
+      '<span class="af-elapsed" id="af-elapsed">已用时 ' + elapsed + ' 秒</span></div>' : '';
+    const errorHtml = error ? '<div class="af-error" role="alert"><b>拆解失败：</b>' + esc(error) +
+      '<div class="muted small">请检查后端地址、网络连接或产品图片后重试；已填写的输入内容不会丢失。</div></div>' : '';
+    const guide = '<section class="panel af-guide" id="af-guide">' +
+      '<div class="af-guide-head"><h3>拆解流程</h3><span class="af-progress-text" id="af-progress-text">当前第 ' + active + ' / 4 步</span></div>' +
+      '<div class="af-stepper">' + stepsHtml + '</div>' +
+      '<div class="af-progress-bar"><i id="af-progress-fill" style="width:' + Math.round(active / 4 * 100) + '%"></i></div>' +
+      '<p class="af-guide-next" id="af-guide-text">' + nextText + '</p>' + busyHtml + errorHtml + '</section>';
     const subOpts = (window.TD_AUTOFILL ? window.TD_AUTOFILL.SUB_CATEGORIES : ['走步机', '动感单车', '铁架床', '置物架', '其他']).map(function (k) {
       return '<option value="' + esc(k) + '"' + (a.sub === k ? ' selected' : '') + '>' + esc(k) + '</option>';
     }).join('');
@@ -1711,27 +1776,37 @@
       '<p class="sub">产品拆解：图片 + 名称 → 通义千问 VL 识图拆解（/api/analyze）：部件、层级、材料建议与依据都来自模型识别；逐项确认后才落库。</p></div>' +
       '<div class="actions">' + (draft ? '<button class="btn ghost" data-action="af-reset">重新开始</button>' : '') + '</div></div>';
 
-    const inputPanel = '<section class="panel af-panel">' +
-      '<h3>1 · 输入</h3>' +
+    const dis = busy ? ' disabled' : '';
+    const analyzeLabel = busy && (busy.kind === 'analyze' || busy.kind === 'parse') ? '识图拆解中…' : 'AI 识图拆解（通义千问 VL）';
+    const linkLabel = busy && busy.kind === 'link' ? '抓取中…' : '抓取链接';
+    const fetchLabel = busy && busy.kind === 'fetch' ? '检索中…' : '从后端检索（P1）';
+    const statusText = busy ? '正在拆解…' : (canAnalyze ? '可以开始拆解 ✓' : (hasLink ? '可先抓取链接' : '还需补充素材'));
+    const ready = '<div class="af-ready" id="af-ready">' +
+      '<span class="af-ready-chip ' + (hasImg ? 'good' : '') + '" id="af-chip-img">图片 ' + (hasImg ? '已上传 ✓' : '未上传') + '</span>' +
+      '<span class="af-ready-chip ' + (hasText ? 'good' : '') + '" id="af-chip-text">名称/页面文本 ' + (hasText ? '已填写 ✓' : '未填写') + '</span>' +
+      '<span class="af-ready-chip ' + (hasLink ? 'good' : '') + '" id="af-chip-link">商品链接 ' + (hasLink ? '已填写 ✓' : '未填写') + '</span>' +
+      '<span class="af-ready-chip ' + (a.apiBase ? 'good' : '') + '" id="af-chip-api">后端：' + (a.apiBase ? '自定义' : '默认公网') + '</span>' +
+      '<span class="af-ready-chip ' + (canAnalyze || hasLink ? 'good' : 'warn') + '" id="af-chip-state">' + statusText + '</span></div>';
+    const inputPanel = '<section class="panel af-panel" id="af-input">' +
+      '<h3><span class="af-step-no">1</span> 准备素材</h3>' +
       '<div class="af-grid">' +
       '<div class="af-media">' + (a.image ? '<img src="' + esc(a.image) + '" alt="产品图">' : '<div class="ph">产品图片</div>') +
-      '<label class="file-btn"><input type="file" accept="image/*" data-upload="autofill" hidden>上传图片</label></div>' +
+      '<label class="file-btn' + (busy ? ' disabled' : '') + '"><input type="file" accept="image/*" data-upload="autofill" hidden' + dis + '>上传图片</label></div>' +
       '<div class="af-fields">' +
-      '<label class="field"><span>粘贴商品链接（支持 1688；需先填后端地址）</span><div class="inline-field"><input id="af-link" placeholder="https://detail.1688.com/offer/123456789.html" value="' + esc(a.link || '') + '"><button class="btn primary" data-action="af-link">抓取链接</button></div></label>' +
-      '<label class="field"><span>产品名称</span><input id="af-name" placeholder="例如：家用折叠走步机" value="' + esc(a.name || '') + '"></label>' +
-      '<div class="field-row"><label class="field"><span>品类</span><select id="af-sub"><option value="">自动识别</option>' + subOpts + '</select></label>' +
-      '<label class="field"><span>后端地址（留空用默认公网后端）</span><input id="af-api" placeholder="默认 ' + esc(C.DEFAULT_API) + '" value="' + esc(a.apiBase || '') + '"></label></div>' +
-      '<label class="field"><span>粘贴 1688 / 电商页面文本（可选；作为模型参考，抓取链接后自动填入）</span><textarea id="af-paste" rows="4" placeholder="把 1688 商品页的标题、价格、供应商、属性表复制到这里">' + esc(a.pasted || '') + '</textarea></label>' +
-      '<div class="form-actions"><button class="btn primary" data-action="af-analyze">AI 识图拆解（通义千问 VL）</button>' +
-      '<button class="btn ghost" data-action="af-fetch">从后端检索（P1）</button>' +
+      '<label class="field"><span>粘贴商品链接（支持 1688；需先填后端地址）</span><div class="inline-field"><input id="af-link" placeholder="https://detail.1688.com/offer/123456789.html" value="' + esc(a.link || '') + '"' + dis + '><button class="btn primary" data-action="af-link"' + dis + '>' + linkLabel + '</button></div></label>' +
+      '<label class="field"><span>产品名称</span><input id="af-name" placeholder="例如：家用折叠走步机" value="' + esc(a.name || '') + '"' + dis + '></label>' +
+      '<div class="field-row"><label class="field"><span>品类</span><select id="af-sub"' + dis + '><option value="">自动识别</option>' + subOpts + '</select></label>' +
+      '<label class="field"><span>后端地址（留空用默认公网后端）</span><input id="af-api" placeholder="默认 ' + esc(C.DEFAULT_API) + '" value="' + esc(a.apiBase || '') + '"' + dis + '></label></div>' +
+      '<label class="field"><span>粘贴 1688 / 电商页面文本（可选；作为模型参考，抓取链接后自动填入）</span><textarea id="af-paste" rows="4" placeholder="把 1688 商品页的标题、价格、供应商、属性表复制到这里"' + dis + '>' + esc(a.pasted || '') + '</textarea></label>' +
+      ready +
+      '<div class="form-actions"><button class="btn primary" data-action="af-analyze"' + dis + '>' + analyzeLabel + '</button>' +
+      '<button class="btn ghost" data-action="af-fetch"' + dis + '>' + fetchLabel + '</button>' +
       '<span class="muted small">产品拆解：上传图片后点「AI 识图拆解」；没有图片时只能凭名称/文本推断，会给出警告。</span></div>' +
       '</div></div></section>';
 
     let draftPanel = '';
     if (draft) {
-      const allFields = (draft.fields || []).every(function (f) { return f.confirmed; });
-      const allParts = (draft.components || []).filter(function (c) { return c.kind === 'part'; }).every(function (c) { return c.confirmed; });
-      const allOk = allFields && allParts;
+      const allOk = stats.allOk;
       const fieldRows = (draft.fields || []).map(function (f) {
         return '<tr><td>' + esc(f.label) + '</td>' +
           '<td><input class="mini-input" data-field="' + esc(f.key) + '" value="' + esc(f.value) + '"></td>' +
@@ -1758,8 +1833,18 @@
         ' · 部件：' + (draft.components || []).filter(function (c) { return c.kind === 'part'; }).length + ' 个' +
         ((draft.modules || []).length ? ' / 模块：' + esc((draft.modules || []).join('、')) : '') + '</p>';
 
-      draftPanel = '<section class="panel af-panel">' +
-        '<h3>2 · 校对与确认</h3>' + src + warn +
+      const confirmPct = stats.total ? Math.round(stats.done / stats.total * 100) : 0;
+      const confirmBar = '<div class="af-confirm-progress" id="af-confirm-progress">' +
+        '<div class="af-confirm-head"><b>确认进度</b><span>' + stats.done + ' / ' + stats.total + ' 项已确认</span></div>' +
+        '<div class="af-progress-bar small"><i style="width:' + confirmPct + '%"></i></div>' +
+        '<div class="af-confirm-chips">' +
+        '<span class="af-ready-chip ' + (stats.allFields ? 'good' : '') + '">字段 ' + stats.fieldsDone + '/' + stats.fieldsTotal + '</span>' +
+        '<span class="af-ready-chip ' + (stats.allParts ? 'good' : '') + '">部件 ' + stats.partsDone + '/' + stats.partsTotal + '</span>' +
+        '<span class="af-ready-chip ' + (allOk ? 'good' : 'warn') + '">' + (allOk ? '全部确认完成 ✓' : '还有 ' + (stats.total - stats.done) + ' 项待确认') + '</span>' +
+        '</div>' +
+        '<p class="af-confirm-hint">' + (allOk ? '已全部确认，点击下方「生成产品」写入产品库并进入拆解工作台。' : '逐项校对字段与 BOM，勾选右侧确认框；全部确认后才能生成产品。') + '</p></div>';
+      draftPanel = '<section class="panel af-panel" id="af-draft">' +
+        '<h3><span class="af-step-no">3</span> 校对与确认</h3>' + confirmBar + src + warn +
         '<div class="af-grid-2">' +
         '<div><h4>字段</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>字段</th><th>值</th><th>置信度</th><th>确认</th></tr></thead><tbody>' + fieldRows + '</tbody></table></div></div>' +
         '<div><h4>BOM（AI 识图拆解）</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>部件</th><th>模块 / 层 / 数量</th><th>角色</th><th>材料（AI 建议）</th><th>依据</th><th>置信度</th><th>确认</th></tr></thead><tbody>' + partRows + '</tbody></table></div></div>' +
@@ -1782,7 +1867,7 @@
         '<span class="muted small">未全部确认前不能生成</span></div></section>';
     }
 
-    return head + inputPanel + draftPanel;
+    return head + guide + inputPanel + draftPanel;
   }
 
   root.TDViews = {

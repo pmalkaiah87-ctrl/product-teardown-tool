@@ -35,10 +35,12 @@
     schemeSwap: null,
     importSwap: null,
     afSwap: null,
+    afBusy: null,
+    afRunId: 0,
     npSwap: null,
     npLastMaterial: '',
     flowEdit: null,
-    auto: { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null },
+    auto: { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null, error: '' },
     route: { name: 'products' },
     lastRouteKey: ''
   };
@@ -853,8 +855,74 @@
 
   /* ---------- 产品拆解助手 ---------- */
   function afEnsure() {
-    if (!ui.auto) ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null };
+    if (!ui.auto) ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null, error: '' };
+    if (typeof ui.auto.error !== 'string') ui.auto.error = '';
     return ui.auto;
+  }
+
+  let afTimer = null;
+  function afStopTimer() {
+    if (afTimer) { clearInterval(afTimer); afTimer = null; }
+  }
+
+  function afStartBusy(label, detail, kind) {
+    afStopTimer();
+    const a = afEnsure();
+    a.error = '';
+    ui.afBusy = { label: label, detail: detail, kind: kind || 'analyze', startedAt: Date.now() };
+    afTimer = setInterval(function () {
+      const el = document.getElementById('af-elapsed');
+      if (!el || !ui.afBusy) return;
+      const sec = Math.max(0, Math.floor((Date.now() - ui.afBusy.startedAt) / 1000));
+      el.textContent = '已用时 ' + sec + ' 秒';
+    }, 500);
+    render();
+  }
+
+  function afStopBusy() {
+    afStopTimer();
+    ui.afBusy = null;
+  }
+
+  function afRefreshInputUi() {
+    if (ui.route.name !== 'autofill') return;
+    const a = afEnsure();
+    const busy = !!ui.afBusy;
+    const hasImg = !!a.image;
+    const hasText = !!(a.name || a.pasted);
+    const hasLink = !!(a.link || '').trim();
+    const canAnalyze = hasImg || hasText;
+    function chip(id, text, cls) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.classList.remove('good', 'warn');
+      if (cls) el.classList.add(cls);
+    }
+    chip('af-chip-img', '图片 ' + (hasImg ? '已上传 ✓' : '未上传'), hasImg ? 'good' : '');
+    chip('af-chip-text', '名称/页面文本 ' + (hasText ? '已填写 ✓' : '未填写'), hasText ? 'good' : '');
+    chip('af-chip-link', '商品链接 ' + (hasLink ? '已填写 ✓' : '未填写'), hasLink ? 'good' : '');
+    chip('af-chip-api', '后端：' + (a.apiBase ? '自定义' : '默认公网'), a.apiBase ? 'good' : '');
+    chip('af-chip-state', busy ? '正在拆解…' : (canAnalyze ? '可以开始拆解 ✓' : (hasLink ? '可先抓取链接' : '还需补充素材')), (canAnalyze || hasLink || busy) ? 'good' : 'warn');
+    if (busy || a.draft) return;
+    const active = (hasImg || hasText || hasLink) ? 2 : 1;
+    for (let n = 1; n <= 4; n += 1) {
+      const el = document.getElementById('af-step-' + n);
+      if (!el) continue;
+      el.classList.remove('active', 'done', 'todo');
+      const isDone = n < active;
+      el.classList.add(isDone ? 'done' : (n === active ? 'active' : 'todo'));
+      const num = el.querySelector('.af-step-num');
+      if (num) num.textContent = isDone ? '✓' : String(n);
+      const st = document.getElementById('af-step-state-' + n);
+      if (st) st.textContent = isDone ? '已完成 ✓' : (n === active ? '进行中' : '待开始');
+    }
+    const fill = document.getElementById('af-progress-fill');
+    if (fill) fill.style.width = Math.round(active / 4 * 100) + '%';
+    const txt = document.getElementById('af-progress-text');
+    if (txt) txt.textContent = '当前第 ' + active + ' / 4 步';
+    const guide = document.getElementById('af-guide-text');
+    if (guide) guide.textContent = active === 2 ? '第 2 步：点击「AI 识图拆解」生成草稿；填写了商品链接时，可先点「抓取链接」自动抓取后再拆解。' : '第 1 步：先上传产品图片；没有图片时，填写产品名称或粘贴页面文本也可以开始拆解。';
   }
 
   function afReadInputs() {
@@ -883,6 +951,7 @@
     });
     draft.fields = window.TD_AUTOFILL.makeFields(draft);
     a.draft = draft;
+    a.error = '';
     ui.afSwap = null;
     render();
   }
@@ -890,10 +959,11 @@
   async function afRunAnalyze() {
     const a = afReadInputs();
     const base = String(a.apiBase || S.getPref('apiBase', '') || C.DEFAULT_API).replace(/\/+$/, '');
-    if (!base) { toast('先填后端地址（默认公网后端已预置）'); return; }
+    if (!base) { toast('先填后端地址（默认公网后端已预置）'); return false; }
     const img = a.image || (a.market && a.market.imageUrl) || '';
-    if (!img && !a.name && !a.pasted) { toast('先上传产品图片（或至少填写名称/粘贴页面文本）'); return; }
-    toast('通义千问 VL 正在识图拆解…');
+    if (!img && !a.name && !a.pasted) { toast('先上传产品图片（或至少填写名称/粘贴页面文本）'); return false; }
+    const runId = ++ui.afRunId;
+    afStartBusy('正在识图拆解…', '通义千问 VL 正在读取图片与参数，拆解部件、层级、材料建议与依据。', 'analyze');
     try {
       const pasted = a.pasted ? window.TD_AUTOFILL.parsePastedText(a.pasted) : {};
       const params = Object.assign({}, pasted.attrs || {}, (a.market && a.market.attrs) || {});
@@ -908,11 +978,19 @@
         })
       });
       const data = await resp.json().catch(function () { return {}; });
+      if (runId !== ui.afRunId) return false;
       if (!resp.ok || data.error) throw new Error(data.error || ('HTTP ' + resp.status));
+      afStopBusy();
       afRenderDraft(data);
       toast((data.mock ? '已用示例拆解生成草稿（后端 MOCK=1）' : '已识图拆解并生成草稿') + '：' + ((data.parts || []).length) + ' 个部件，请逐项确认');
+      return true;
     } catch (e) {
-      toast('识图拆解失败：' + e.message);
+      if (runId !== ui.afRunId) return false;
+      afStopBusy();
+      a.error = e.message || String(e);
+      render();
+      toast('识图拆解失败：' + a.error);
+      return false;
     }
   }
 
@@ -924,6 +1002,7 @@
       parsed.provider = 'paste';
       if (!a.name && parsed.title) a.name = parsed.title.slice(0, 80);
       a.market = parsed;
+      a.error = '';
       render();
       afRunAnalyze();
     } catch (e) { toast('解析失败：' + e.message); }
@@ -933,25 +1012,40 @@
     const a = afReadInputs();
     const base = String(a.apiBase || S.getPref('apiBase', '') || C.DEFAULT_API).replace(/\/+$/, '');
     if (!base) { toast('先填后端地址'); return; }
+    const runId = ++ui.afRunId;
+    afStartBusy('正在检索候选商品…', '正在请求后端检索候选商品；完成后会自动继续 AI 识图拆解。', 'fetch');
     try {
       const resp = await fetch(base + '/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ q: a.name, image: a.image || '' })
       });
+      if (runId !== ui.afRunId) return;
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
+      if (runId !== ui.afRunId) return;
       const first = (data.candidates || [])[0];
-      if (!first) { toast('后端没有返回候选商品'); return; }
+      if (!first) {
+        afStopBusy();
+        a.error = '后端没有返回候选商品';
+        render();
+        toast('后端没有返回候选商品');
+        return;
+      }
       first.provider = data.provider || '1688';
       a.market = first;
       if (first.title && !a.name) a.name = String(first.title).slice(0, 80);
       if (first.image && !a.image) a.image = first.image;
       a.pasted = window.TD_AUTOFILL.formatLinkText(first);
+      afStopBusy();
       render();
       await afRunAnalyze();
     } catch (e) {
-      toast('后端请求失败：' + e.message);
+      if (runId !== ui.afRunId) return;
+      afStopBusy();
+      a.error = e.message || String(e);
+      render();
+      toast('后端请求失败：' + a.error);
     }
   }
 
@@ -961,7 +1055,8 @@
     const url = String(a.link || '').trim();
     if (!url) { toast('先粘贴商品链接'); return; }
     if (!base) { toast('抓取链接需要后端地址（本地 server/server.mjs 或已部署后端）'); return; }
-    toast('正在抓取链接…');
+    const runId = ++ui.afRunId;
+    afStartBusy('正在抓取商品链接…', '正在读取页面标题、主图、价格与参数；完成后会自动继续 AI 识图拆解。', 'link');
     try {
       const resp = await fetch(base + '/api/link', {
         method: 'POST',
@@ -969,6 +1064,7 @@
         body: JSON.stringify({ url: url })
       });
       const data = await resp.json().catch(function () { return {}; });
+      if (runId !== ui.afRunId) return;
       if (!resp.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + resp.status));
       a.link = data.url || url;
       a.name = String(data.title || a.name || '').trim().slice(0, 80);
@@ -976,11 +1072,16 @@
       a.sub = '';
       a.pasted = window.TD_AUTOFILL.formatLinkText(data);
       a.market = window.TD_AUTOFILL.linkToMarket(data);
+      afStopBusy();
       render();
-      await afRunAnalyze();
-      toast('已抓取链接并识图拆解（' + (data.platform === '1688' ? '1688' : '网页') + '）：' + String(data.title || '').slice(0, 18) + '…');
+      const ok = await afRunAnalyze();
+      if (ok) toast('已抓取链接并识图拆解（' + (data.platform === '1688' ? '1688' : '网页') + '）：' + String(data.title || '').slice(0, 18) + '…');
     } catch (e) {
-      toast('抓取链接失败：' + e.message);
+      if (runId !== ui.afRunId) return;
+      afStopBusy();
+      a.error = e.message || String(e);
+      render();
+      toast('抓取链接失败：' + a.error);
     }
   }
 
@@ -1011,6 +1112,7 @@
     C.fillAutoProcesses([product], state.materials);
     persist();
     a.draft = null;
+    a.error = '';
     ui.afSwap = null;
     a.market = null;
     a.pasted = '';
@@ -1019,8 +1121,10 @@
   }
 
   function afReset() {
+    ui.afRunId = (ui.afRunId || 0) + 1;
+    afStopBusy();
     const base = afEnsure().apiBase;
-    ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: base, market: null, draft: null };
+    ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: base, market: null, draft: null, error: '' };
     ui.afSwap = null;
     render();
   }
@@ -1668,6 +1772,11 @@
   });
 
   document.addEventListener('input', function (e) {
+    if (e.target.id === 'af-name' || e.target.id === 'af-sub' || e.target.id === 'af-api' || e.target.id === 'af-paste' || e.target.id === 'af-link') {
+      afReadInputs();
+      afRefreshInputUi();
+      return;
+    }
     if (e.target.id === 'proc-search-input') {
       ui.drawerProc = Object.assign({}, ui.drawerProc || {}, { query: e.target.value });
       renderDrawer();
