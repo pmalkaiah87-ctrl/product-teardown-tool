@@ -357,7 +357,7 @@ test('人民币市面参考价：材料单价、部件估算与方案合计', ()
   assert.ok(core.functionCostCNY(wp, wp.functions[0], materials) > 0);
 });
 
-test('识图补全：通义千问 VL 拆解结果 → 草稿（无模板）与产品生成', () => {
+test('产品拆解助手：通义千问 VL 拆解结果 → 草稿（无模板）与产品生成', () => {
   const ctx = { window: {} };
   vm.createContext(ctx);
   ['js/data.materials.js', 'js/data.beds.js', 'js/data.catalog.js', 'js/data.seed.js'].forEach((f) => {
@@ -426,6 +426,8 @@ test('识图补全：通义千问 VL 拆解结果 → 草稿（无模板）与�
   assert.equal(product.source.supplier, '测试厂');
   assert.equal(product.fieldMeta.components, 'ai');
   assert.ok(product.marketNotes.some((n) => n.label === '生成方式' && n.value.indexOf('通义千问 VL 识图拆解') >= 0));
+  assert.ok(product.marketNotes.some((n) => n.label === '生成方式' && n.value.indexOf('产品拆解助手') >= 0));
+  assert.ok(product.positioning.indexOf('产品拆解助手') >= 0);
   assert.equal(product.components.filter((c) => c.kind === 'part').length, 3);
 });
 

@@ -565,9 +565,12 @@ async function main() {
   check('实时汇率面板出现', (await evaluate("document.querySelectorAll('.fx-row').length")) === 4);
   await shot('14-channels.png');
 
-  // 识图补全：通义千问 VL 识图拆解（/api/analyze 桩）+ 链接抓取 → 逐项确认 → 生成产品
+  // 产品拆解助手：通义千问 VL 识图拆解（/api/analyze 桩）+ 链接抓取 → 逐项确认 → 生成产品
   await evaluate("location.hash = '#/autofill'");
-  check('自动补全页渲染', await waitFor("!!document.getElementById('af-name')"));
+  check('产品拆解助手页渲染', await waitFor("!!document.getElementById('af-name')"));
+  check('侧边栏导航已改名为产品拆解', await evaluate("document.querySelector('.side-link[href=\"#/autofill\"]').innerText.trim() === '产品拆解' && document.querySelector('.sidebar').innerText.indexOf('自动补全') < 0"));
+  check('产品拆解助手标题与面包屑正确', await evaluate("document.querySelector('.page-head h1').innerText.trim() === '产品拆解助手' && document.querySelector('.crumbs').innerText.indexOf('产品拆解') >= 0"));
+  check('页面旧文案自动补全已清除', await evaluate("document.body.innerText.indexOf('自动补全') < 0"));
   const AI_STUB = {
     provider: 'dashscope:qwen3-vl-plus', title: '链接抓取折叠走步机 静音款',
     category: 'fitness', categoryName: '健身器材', subCategory: '走步机',

@@ -1091,7 +1091,7 @@ main#app { max-width: none; padding: 0; margin: 0; }
 .app-shell.collapsed { grid-template-columns: 0 minmax(0, 1fr); }
 .app-shell.collapsed .sidebar { display: block; width: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
 
-/* 识图补全 */
+/* 产品拆解助手 */
 .af-panel { margin-bottom: 18px; }
 .af-grid { display: grid; grid-template-columns: 240px 1fr; gap: 20px; }
 .af-media { display: flex; flex-direction: column; gap: 10px; }

@@ -1,4 +1,4 @@
-/* 拆解台 · 识图补全引擎（纯函数，浏览器 / Node 双用）
+/* 拆解台 · 产品拆解助手引擎（纯函数，浏览器 / Node 双用）
  * 部件来自通义千问 VL 对产品图片的真实拆解（/api/analyze），不再使用模板 BOM 克隆。
  */
 (function (root) {
@@ -224,7 +224,7 @@
     if (draft.market && draft.market.supplier) notes.push({ label: '供应商', value: draft.market.supplier });
     if (draft.market && draft.market.price != null) notes.push({ label: '1688 报价', value: draft.market.currency + ' ' + draft.market.price });
     if (draft.market && draft.market.url) notes.push({ label: '来源', value: draft.market.url });
-    notes.push({ label: '生成方式', value: '通义千问 VL 识图拆解' + (draft.aiModel ? '（' + draft.aiModel + '）' : '') + (draft.aiMock ? ' · 示例数据' : '') });
+    notes.push({ label: '生成方式', value: '产品拆解助手 · 通义千问 VL 识图拆解' + (draft.aiModel ? '（' + draft.aiModel + '）' : '') + (draft.aiMock ? ' · 示例数据' : '') });
     return {
       id: 'pr-af-' + s,
       name: draft.name,
@@ -235,7 +235,7 @@
       market: '巴西',
       priceBand: draft.priceBand || '',
       launchYear: 2026,
-      positioning: '识图拆解生成，待核对',
+      positioning: '产品拆解助手生成，待核对',
       targetUser: '',
       competitors: [],
       specs: specMap,

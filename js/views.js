@@ -83,7 +83,7 @@
       '<a class="side-link' + (activeTool === 'materials' ? ' on' : '') + '" href="#/materials">材料库</a>' +
       '<a class="side-link' + (activeTool === 'channels' ? ' on' : '') + '" href="#/channels">渠道毛利</a>' +
       '<a class="side-link' + (activeTool === 'import' ? ' on' : '') + '" href="#/import">导入 BOM</a>' +
-      '<a class="side-link' + (activeTool === 'autofill' ? ' on' : '') + '" href="#/autofill">自动补全</a>' +
+      '<a class="side-link' + (activeTool === 'autofill' ? ' on' : '') + '" href="#/autofill">产品拆解</a>' +
       '</aside>';
   }
 
@@ -1706,9 +1706,9 @@
     const subOpts = (window.TD_AUTOFILL ? window.TD_AUTOFILL.SUB_CATEGORIES : ['走步机', '动感单车', '铁架床', '置物架', '其他']).map(function (k) {
       return '<option value="' + esc(k) + '"' + (a.sub === k ? ' selected' : '') + '>' + esc(k) + '</option>';
     }).join('');
-    const head = '<div class="crumbs"><a href="#/products">总览</a><span>/</span><span>自动补全</span></div>' +
-      '<div class="page-head"><div><h1>自动补全</h1>' +
-      '<p class="sub">图片 + 名称 → 通义千问 VL 识图拆解（/api/analyze）：部件、层级、材料建议与依据都来自模型识别；逐项确认后才落库。</p></div>' +
+    const head = '<div class="crumbs"><a href="#/products">总览</a><span>/</span><span>产品拆解</span></div>' +
+      '<div class="page-head"><div><h1>产品拆解助手</h1>' +
+      '<p class="sub">产品拆解：图片 + 名称 → 通义千问 VL 识图拆解（/api/analyze）：部件、层级、材料建议与依据都来自模型识别；逐项确认后才落库。</p></div>' +
       '<div class="actions">' + (draft ? '<button class="btn ghost" data-action="af-reset">重新开始</button>' : '') + '</div></div>';
 
     const inputPanel = '<section class="panel af-panel">' +
@@ -1724,7 +1724,7 @@
       '<label class="field"><span>粘贴 1688 / 电商页面文本（可选；作为模型参考，抓取链接后自动填入）</span><textarea id="af-paste" rows="4" placeholder="把 1688 商品页的标题、价格、供应商、属性表复制到这里">' + esc(a.pasted || '') + '</textarea></label>' +
       '<div class="form-actions"><button class="btn primary" data-action="af-analyze">AI 识图拆解（通义千问 VL）</button>' +
       '<button class="btn ghost" data-action="af-fetch">从后端检索（P1）</button>' +
-      '<span class="muted small">上传图片后点「AI 识图拆解」；没有图片时只能凭名称/文本推断，会给出警告。</span></div>' +
+      '<span class="muted small">产品拆解：上传图片后点「AI 识图拆解」；没有图片时只能凭名称/文本推断，会给出警告。</span></div>' +
       '</div></div></section>';
 
     let draftPanel = '';

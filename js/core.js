@@ -46,7 +46,7 @@
   };
 
   const COST_TIER_LABEL = { 1: '低', 2: '中', 3: '高' };
-  /* 默认自动补全后端（Render 免费实例；留空即用它） */
+  /* 默认产品拆解助手后端（Render 免费实例；留空即用它） */
   const DEFAULT_API = 'https://teardown-api-0q60.onrender.com';
   const COST_POINTS = { 1: 25, 2: 55, 3: 85 };
   const WEIGHT_POINTS = { '轻': 33, '中': 66, '重': 100 };
@@ -1407,7 +1407,7 @@
     return list.map(function (fn, i) { return normalizeFunction(product, fn, i, materials); });
   }
 
-  /* 从分组一键生成功能骨架（metric / principle 按模块桶与部件自动补全） */
+  /* 从分组一键生成功能骨架（metric / principle 按模块桶与部件自动生成） */
   function suggestFunctions(product, materials) {
     const comps = (product && product.components) || [];
     const groups = comps.filter(function (c) { return c.kind === 'group'; });

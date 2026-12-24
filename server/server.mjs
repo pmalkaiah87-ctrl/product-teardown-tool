@@ -1,4 +1,4 @@
-/* 拆解台 · 识图补全后端（零依赖，Node 18+）
+/* 拆解台 · 产品拆解助手后端（零依赖，Node 18+）
  * 本地：node server/server.mjs
  * 部署：Vercel / Cloudflare 需改写为各自函数入口；本文件作为参考实现。
  *

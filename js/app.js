@@ -851,7 +851,7 @@
     input.value = '';
   }
 
-  /* ---------- 识图补全 ---------- */
+  /* ---------- 产品拆解助手 ---------- */
   function afEnsure() {
     if (!ui.auto) ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null };
     return ui.auto;
