@@ -534,3 +534,25 @@ test('moduleBucket：典型模块名归类', () => {
   assert.equal(core.moduleBucket('管件').key, 'frame');
   assert.equal(core.moduleBucket('随想模块').key, 'other');
 });
+
+test('产品拆解助手：搜索候选统一 attrs、匹配度与 mock/冲突提示', () => {
+  require('../js/autofill.js');
+  const AF = globalThis.TD_AUTOFILL;
+  assert.equal(AF.candidateMatchScore('不锈钢保温杯 500ml', '316不锈钢保温杯 500ml 便携'), 100);
+  assert.ok(AF.candidateMatchScore('不锈钢保温杯 500ml', '折叠走步机 静音跑步机') < 50);
+  assert.equal(AF.formatLinkText({ title: '候选', attrs: { '材质': '304 不锈钢', '容量': '500ml' } }).indexOf('材质: 304 不锈钢') >= 0, true);
+  const fromAttrs = AF.linkToMarket({ title: '候选', attrs: { '材质': '304' }, url: 'https://example.com/a' });
+  assert.equal(fromAttrs.attrs['材质'], '304');
+  const cand = AF.candidateToMarket({ title: '不锈钢保温杯 500ml', price: 59.9, attrs: { '材质': '304' }, url: 'https://example.com/b', mock: true }, 'mock', true);
+  assert.equal(cand.provider, 'mock');
+  assert.equal(cand.mock, true);
+  assert.equal(cand.price, 59.9);
+  assert.equal(cand.attrs['材质'], '304');
+  const draft = AF.buildDraftFromAI({ products: [], materials: [] }, {
+    name: '不锈钢保温杯 500ml',
+    market: AF.candidateToMarket({ title: '折叠走步机 静音跑步机', attrs: { '材质': 'Q235' } }, 'mock', true),
+    ai: { parts: [] }
+  });
+  assert.ok(draft.warnings.some((w) => w.indexOf('MOCK') >= 0));
+  assert.ok(draft.warnings.some((w) => w.indexOf('差异较大') >= 0));
+});

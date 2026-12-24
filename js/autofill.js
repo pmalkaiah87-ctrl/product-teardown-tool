@@ -136,6 +136,8 @@
 
     const warnings = [];
     (Array.isArray(ai.warnings) ? ai.warnings : []).forEach(function (w) { if (w) warnings.push(String(w)); });
+    if (market.mock || market.provider === 'mock') warnings.push('候选商品为 MOCK 示例数据，不代表真实商品；请改用真实链接/文本或图片后重新拆解');
+    if (market.title && input.name && candidateMatchScore(input.name, market.title) < 50) warnings.push('候选标题与你填写的产品名称差异较大，请确认是否为同一产品');
     if (!input.image && !market.imageUrl) warnings.push('未提供产品图片：本次拆解没有视觉依据，部件来自名称/文本推断，请补图后重新拆解或人工核对');
     if (!market.title) warnings.push('没有抓到商品标题，名称使用了你输入的内容');
     if (market.price == null) warnings.push('没有抓到价格，价格带需要你手动补');
@@ -287,7 +289,7 @@
     if (i.title) lines.push(String(i.title));
     if (i.price != null) lines.push('价格: ' + i.price + ' ' + (i.currency || 'CNY'));
     if (i.supplier) lines.push('供应商: ' + i.supplier);
-    const params = i.params || {};
+    const params = i.params || i.attrs || {};
     Object.keys(params).forEach(function (k) { if (params[k] != null && params[k] !== '') lines.push(k + ': ' + params[k]); });
     if (i.url) lines.push('链接: ' + i.url);
     return lines.join('\n').slice(0, 4000);
@@ -297,7 +299,7 @@
   function linkToMarket(info) {
     const i = info || {};
     return {
-      provider: i.platform === '1688' ? '1688-link' : 'link',
+      provider: i.provider || (i.platform === '1688' ? '1688-link' : 'link'),
       url: i.url || '',
       offerId: i.offerId || '',
       title: i.title || '',
@@ -305,9 +307,54 @@
       priceText: i.price == null ? '' : String(i.price),
       currency: i.currency || 'CNY',
       supplier: i.supplier || '',
-      attrs: i.params || {},
-      imageUrl: i.image || ''
+      attrs: i.params || i.attrs || {},
+      imageUrl: i.image || i.imageUrl || '',
+      mock: !!i.mock
     };
+  }
+
+  /* 搜索候选 → market 入参（不覆盖用户已填写的名称/图片/文本） */
+  function candidateToMarket(c, provider, mock) {
+    const i = c || {};
+    return {
+      provider: (mock || i.mock) ? 'mock' : (i.provider || provider || 'search'),
+      url: i.url || '',
+      offerId: i.offerId || '',
+      title: i.title || '',
+      price: i.price == null ? null : i.price,
+      priceText: i.price == null ? '' : String(i.price),
+      currency: i.currency || 'CNY',
+      supplier: i.supplier || '',
+      attrs: i.attrs || i.params || {},
+      imageUrl: i.image || i.imageUrl || '',
+      mock: !!(mock || i.mock)
+    };
+  }
+
+  /* 查询词与候选标题的粗略匹配度（0-100），用于提示候选是否跑题 */
+  function candidateMatchScore(query, title) {
+    function norm(s) {
+      return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '').replace(/[，。、；：:,.!?？!()（）【】\[\]·\-_/|]/g, '');
+    }
+    const q = norm(query);
+    const t = norm(title);
+    if (!q || !t) return 0;
+    if (t.indexOf(q) >= 0) return 100;
+    let best = 0;
+    const grams = [];
+    for (let i = 0; i < q.length - 1; i += 1) grams.push(q.slice(i, i + 2));
+    if (grams.length) {
+      let hit = 0;
+      const seen = {};
+      grams.forEach(function (g) { if (!seen[g]) { seen[g] = 1; if (t.indexOf(g) >= 0) hit += 1; } });
+      best = Math.max(best, Math.round(hit / Object.keys(seen).length * 100));
+    }
+    const tokens = String(query || '').toLowerCase().split(/[\s,，。、；:：/|]+/).map(norm).filter(function (x) { return x.length >= 2; });
+    if (tokens.length) {
+      const hits = tokens.filter(function (tok) { return t.indexOf(tok) >= 0; }).length;
+      best = Math.max(best, Math.round(hits / tokens.length * 100));
+    }
+    return Math.min(100, best);
   }
 
   root.TD_AUTOFILL = {
@@ -323,6 +370,8 @@
     toProduct: toProduct,
     requirementFor: requirementFor,
     formatLinkText: formatLinkText,
-    linkToMarket: linkToMarket
+    linkToMarket: linkToMarket,
+    candidateToMarket: candidateToMarket,
+    candidateMatchScore: candidateMatchScore
   };
 })(typeof window !== 'undefined' ? window : globalThis);

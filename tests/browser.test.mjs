@@ -593,6 +593,10 @@ async function main() {
   await evaluate(`(() => {
     window.__origFetch = window.fetch;
     window.__lastAnalyze = null;
+    window.__analyzeCalls = 0;
+    window.__lastSearch = null;
+    window.__searchStatus = 200;
+    window.__searchResponse = null;
     window.__failAnalyze = false;
     window.__resolveAnalyze = null;
     window.__aiStub = ${JSON.stringify(AI_STUB)};
@@ -606,8 +610,13 @@ async function main() {
           params: { '材质': 'Q235 钢管', '承重': '100 kg' }, warnings: []
         }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }
+      if (url.indexOf('/api/search') >= 0) {
+        window.__lastSearch = JSON.parse((o && o.body) || '{}');
+        return Promise.resolve(new Response(JSON.stringify(window.__searchResponse || {}), { status: window.__searchStatus || 200, headers: { 'Content-Type': 'application/json' } }));
+      }
       if (url.indexOf('/api/analyze') >= 0) {
         window.__lastAnalyze = JSON.parse((o && o.body) || '{}');
+        window.__analyzeCalls += 1;
         if (window.__failAnalyze) {
           return Promise.resolve(new Response(JSON.stringify({ error: '模型服务繁忙（测试）' }), { status: 500, headers: { 'Content-Type': 'application/json' } }));
         }
@@ -658,6 +667,37 @@ async function main() {
   await evaluate("document.querySelector('[data-action=\"af-reset\"]').click()");
   await waitFor("!!document.getElementById('af-name')");
   check('重新开始后流程回到第1步并清空错误', await evaluate("document.getElementById('af-step-1').classList.contains('active') && document.getElementById('af-progress-text').innerText.indexOf('第 1 / 4 步') >= 0 && !document.querySelector('.af-error')"));
+  check('搜索按钮文案改为搜索候选商品', await evaluate("document.querySelector('[data-action=\"af-fetch\"]').innerText.indexOf('搜索候选商品') >= 0 && document.body.innerText.indexOf('从后端检索（P1）') < 0"));
+  await evaluate("(function () { const n = document.getElementById('af-name'); n.value = '不锈钢保温杯 500ml'; n.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  const afCallBase = await evaluate("window.__analyzeCalls");
+  await evaluate("window.__searchStatus = 503; window.__searchResponse = { ok: false, error: '商品搜索数据源未配置：1688 开放平台凭据尚未就绪' }");
+  await evaluate("document.querySelector('[data-action=\"af-fetch\"]').click()");
+  check('搜索未配置时显示明确错误且不生成假候选', await waitFor("!!document.querySelector('.af-error') && document.querySelector('.af-error').innerText.indexOf('操作失败') >= 0 && document.querySelector('.af-error').innerText.indexOf('商品搜索数据源未配置') >= 0 && !document.getElementById('af-candidates') && document.getElementById('af-name').value === '不锈钢保温杯 500ml' && !document.querySelector('[data-action=\"af-fetch\"]').disabled"));
+  await evaluate(`(() => {
+    window.__searchStatus = 200;
+    window.__searchResponse = {
+      provider: 'mock', mock: true, warning: 'MOCK 示例数据：仅用于联调，不代表真实商品、供应商或报价。',
+      candidates: [
+        { title: '不锈钢保温杯 500ml · 家用折叠走步机 静音跑步机 走步机 跨境', price: 268, currency: 'CNY', supplier: '永康市示例健身器材厂', url: 'https://detail.1688.com/offer/mock-walkpad.html', image: 'https://example.com/thermos.jpg', attrs: { '材质': 'Q235 钢管 + ABS', '承重': '100 kg' }, mock: true },
+        { title: '折叠走步机 静音跑步机', price: 268, currency: 'CNY', supplier: '永康市示例健身器材厂', url: 'https://detail.1688.com/offer/mock-walkpad2.html', attrs: { '材质': 'Q235 钢管' }, mock: true }
+      ]
+    };
+  })()`);
+  await evaluate("document.querySelector('[data-action=\"af-fetch\"]').click()");
+  check('搜索后展示候选列表与 MOCK 显式提示', await waitFor("!!document.getElementById('af-candidates') && document.querySelectorAll('#af-candidates .af-cand').length === 2 && document.querySelector('#af-candidates .af-warn-banner').innerText.indexOf('MOCK 示例数据') >= 0 && document.querySelector('#af-candidates').innerText.indexOf('永康市示例健身器材厂') >= 0 && document.querySelector('#af-candidates').innerText.indexOf('材质：Q235 钢管 + ABS') >= 0"));
+  check('候选列表显示匹配度并提示与查询差异较大', await evaluate("document.querySelectorAll('#af-candidates .af-cand-score').length === 2 && document.querySelectorAll('#af-candidates .af-cand-score.warn').length === 1 && document.querySelector('#af-candidates').innerText.indexOf('与查询词差异较大') >= 0"));
+  check('搜索不会自动发起拆解且保留用户输入', await evaluate(`window.__analyzeCalls === ${afCallBase} && !document.getElementById('af-draft') && document.getElementById('af-name').value === '不锈钢保温杯 500ml' && document.getElementById('af-paste').value === '' && window.__lastSearch.q === '不锈钢保温杯 500ml'`));
+  await evaluate("document.getElementById('af-candidates').scrollIntoView({ block: 'start' });");
+  await sleep(150);
+  await evaluate("document.getElementById('toast').classList.remove('show')");
+  await shot('23-search-candidates.png');
+  await evaluate("document.querySelector('[data-action=\"af-use-candidate\"][data-idx=\"0\"]').click()");
+  check('选用候选后发起识图拆解并保留产品名称', await waitFor(`!!document.getElementById('af-busy') && window.__analyzeCalls === ${afCallBase + 1}`));
+  check('选用候选后使用统一 attrs 参数并保留名称/填充候选信息', await evaluate("window.__lastAnalyze.name === '不锈钢保温杯 500ml' && window.__lastAnalyze.title.indexOf('不锈钢保温杯 500ml · 家用折叠走步机') >= 0 && window.__lastAnalyze.params['材质'] === 'Q235 钢管 + ABS' && window.__lastAnalyze.image === 'https://example.com/thermos.jpg' && document.getElementById('af-name').value === '不锈钢保温杯 500ml' && document.getElementById('af-paste').value.indexOf('材质: Q235 钢管 + ABS') >= 0"));
+  await evaluate("window.__resolveAnalyze && window.__resolveAnalyze()");
+  check('候选拆解草稿显示 MOCK 示例警告', await waitFor("document.body.innerText.indexOf('候选商品为 MOCK 示例数据') >= 0 && document.getElementById('af-step-3').classList.contains('active')"));
+  await evaluate("document.querySelector('[data-action=\"af-reset\"]').click()");
+  await waitFor("!!document.getElementById('af-name') && !document.getElementById('af-candidates')");
   await evaluate("(function () { const n = document.getElementById('af-name'); n.value = '测试折叠走步机'; n.dispatchEvent(new Event('input', { bubbles: true })); const p = document.getElementById('af-paste'); p.value = '测试折叠走步机\\n价格：268 元\\n供应商：测试供应商\\n材质：Q235钢管\\n承重：100kg'; p.dispatchEvent(new Event('input', { bubbles: true })); })()");
   check('填写名称后流程进入第2步', await evaluate("document.getElementById('af-step-2').classList.contains('active') && document.getElementById('af-chip-text').innerText.indexOf('已填写') >= 0"));
   await evaluate("window.__failAnalyze = true");

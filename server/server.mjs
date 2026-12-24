@@ -1,4 +1,4 @@
-/* 拆解台 · 产品拆解助手后端（零依赖，Node 18+）
+/* 拆解台 · 识图补全后端（零依赖，Node 18+）
  * 本地：node server/server.mjs
  * 部署：Vercel / Cloudflare 需改写为各自函数入口；本文件作为参考实现。
  *
@@ -72,22 +72,30 @@ const server = http.createServer(async function (req, res) {
     const body = await readBody(req);
 
     if (url.pathname === '/api/analyze') {
-      if (MOCK || !hasDashscope()) return send(res, 200, Object.assign(analyzeMock(body), { mock: true }));
+      if (MOCK) return send(res, 200, Object.assign(analyzeMock(body), { mock: true }));
+      if (!hasDashscope()) return send(res, 503, { ok: false, error: 'AI 识图拆解服务未配置：缺少 DASHSCOPE_API_KEY，请检查后端环境变量后重试。', provider: 'unconfigured' });
       return send(res, 200, await analyzeWithDashscope(body));
     }
 
     if (url.pathname === '/api/search') {
-      if (MOCK || !has1688()) return send(res, 200, Object.assign(searchMock(body), { mock: true }));
+      if (MOCK) return send(res, 200, Object.assign(searchMock(body), { mock: true }));
+      if (!has1688()) return send(res, 503, {
+        ok: false,
+        provider: 'unconfigured',
+        candidates: [],
+        error: '商品搜索数据源未配置：1688 开放平台凭据（ALIBABA_APP_KEY / ALIBABA_APP_SECRET）尚未就绪。请改用「抓取链接」、粘贴页面文本，或直接上传图片/填写名称后点「AI 识图拆解」。'
+      });
       return send(res, 200, await search1688(body));
     }
 
     if (url.pathname === '/api/detail') {
-      if (MOCK || !has1688()) return send(res, 200, Object.assign(detailMock(body), { mock: true }));
+      if (MOCK) return send(res, 200, Object.assign(detailMock(body), { mock: true }));
+      if (!has1688()) return send(res, 503, { ok: false, error: '商品详情数据源未配置：1688 开放平台凭据尚未就绪。', provider: 'unconfigured' });
       return send(res, 200, await detail1688(body));
     }
 
     if (url.pathname === '/api/link') {
-      if (MOCK) return send(res, 200, linkMock(body));
+      if (MOCK) return send(res, 200, Object.assign(linkMock(body), { mock: true }));
       try {
         const info = await fetchProductLink(body && body.url, { useApi: body && body.useApi });
         return send(res, 200, info);

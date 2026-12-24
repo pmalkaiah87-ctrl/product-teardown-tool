@@ -855,8 +855,13 @@
 
   /* ---------- 产品拆解助手 ---------- */
   function afEnsure() {
-    if (!ui.auto) ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null, error: '' };
+    if (!ui.auto) ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null, error: '', candidates: [], selected: -1, searchNote: '', searchMock: false, searchProvider: '' };
     if (typeof ui.auto.error !== 'string') ui.auto.error = '';
+    if (!Array.isArray(ui.auto.candidates)) ui.auto.candidates = [];
+    if (typeof ui.auto.selected !== 'number') ui.auto.selected = -1;
+    if (typeof ui.auto.searchNote !== 'string') ui.auto.searchNote = '';
+    if (typeof ui.auto.searchMock !== 'boolean') ui.auto.searchMock = false;
+    if (typeof ui.auto.searchProvider !== 'string') ui.auto.searchProvider = '';
     return ui.auto;
   }
 
@@ -922,7 +927,10 @@
     const txt = document.getElementById('af-progress-text');
     if (txt) txt.textContent = '当前第 ' + active + ' / 4 步';
     const guide = document.getElementById('af-guide-text');
-    if (guide) guide.textContent = active === 2 ? '第 2 步：点击「AI 识图拆解」生成草稿；填写了商品链接时，可先点「抓取链接」自动抓取后再拆解。' : '第 1 步：先上传产品图片；没有图片时，填写产品名称或粘贴页面文本也可以开始拆解。';
+    if (guide) {
+      if (active === 2 && (a.candidates || []).length) guide.textContent = '第 2 步：从下方候选商品中选择一个并确认拆解；也可继续修改名称/图片后直接点「AI 识图拆解」。';
+      else guide.textContent = active === 2 ? '第 2 步：点击「AI 识图拆解」生成草稿；填写了商品链接时，可先点「抓取链接」自动抓取后再拆解。' : '第 1 步：先上传产品图片；没有图片时，填写产品名称或粘贴页面文本也可以开始拆解。';
+    }
   }
 
   function afReadInputs() {
@@ -966,7 +974,8 @@
     afStartBusy('正在识图拆解…', '通义千问 VL 正在读取图片与参数，拆解部件、层级、材料建议与依据。', 'analyze');
     try {
       const pasted = a.pasted ? window.TD_AUTOFILL.parsePastedText(a.pasted) : {};
-      const params = Object.assign({}, pasted.attrs || {}, (a.market && a.market.attrs) || {});
+      const marketAttrs = (a.market && a.market.attrs) || {};
+      const params = Object.assign({}, Object.keys(marketAttrs).length ? marketAttrs : (pasted.attrs || {}));
       const resp = await fetch(base + '/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1012,41 +1021,56 @@
     const a = afReadInputs();
     const base = String(a.apiBase || S.getPref('apiBase', '') || C.DEFAULT_API).replace(/\/+$/, '');
     if (!base) { toast('先填后端地址'); return; }
+    const q = String(a.name || '').trim();
+    if (!q) { toast('先填写产品名称，再搜索候选商品'); return; }
     const runId = ++ui.afRunId;
-    afStartBusy('正在检索候选商品…', '正在请求后端检索候选商品；完成后会自动继续 AI 识图拆解。', 'fetch');
+    afStartBusy('正在搜索候选商品…', '正在请求后端检索候选商品；完成后会列出候选，由你确认后再拆解。', 'fetch');
     try {
       const resp = await fetch(base + '/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: a.name, image: a.image || '' })
+        body: JSON.stringify({ q: q, image: a.image || '' })
       });
       if (runId !== ui.afRunId) return;
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const data = await resp.json();
+      const data = await resp.json().catch(function () { return {}; });
       if (runId !== ui.afRunId) return;
-      const first = (data.candidates || [])[0];
-      if (!first) {
-        afStopBusy();
-        a.error = '后端没有返回候选商品';
-        render();
-        toast('后端没有返回候选商品');
-        return;
-      }
-      first.provider = data.provider || '1688';
-      a.market = first;
-      if (first.title && !a.name) a.name = String(first.title).slice(0, 80);
-      if (first.image && !a.image) a.image = first.image;
-      a.pasted = window.TD_AUTOFILL.formatLinkText(first);
+      if (!resp.ok || data.ok === false || data.error) throw new Error(data.error || ('HTTP ' + resp.status));
       afStopBusy();
+      const list = Array.isArray(data.candidates) ? data.candidates : [];
+      a.candidates = list;
+      a.selected = -1;
+      a.searchMock = !!(data.mock || data.provider === 'mock' || list.some(function (c) { return c && c.mock; }));
+      a.searchProvider = data.provider || '';
+      a.searchNote = list.length ? (data.warning || '') : (data.warning || '没有搜索到候选商品，可改用「抓取链接」、粘贴页面文本或直接上传图片/填写名称拆解。');
+      a.error = '';
       render();
-      await afRunAnalyze();
+      if (!list.length) { toast('没有搜索到候选商品'); return; }
+      toast((a.searchMock ? '已返回 MOCK 示例候选（仅联调）' : '搜索到 ' + list.length + ' 个候选商品') + '，请先确认后再拆解');
     } catch (e) {
       if (runId !== ui.afRunId) return;
       afStopBusy();
       a.error = e.message || String(e);
+      a.candidates = [];
+      a.selected = -1;
+      a.searchNote = '';
       render();
-      toast('后端请求失败：' + a.error);
+      toast('搜索候选商品失败：' + a.error);
     }
+  }
+
+  async function afUseCandidate(idx) {
+    const a = afEnsure();
+    const c = (a.candidates || [])[idx];
+    if (!c) return;
+    a.selected = idx;
+    a.market = window.TD_AUTOFILL.candidateToMarket(c, a.searchProvider, a.searchMock || c.mock);
+    if (!a.image && (c.image || c.imageUrl)) a.image = c.image || c.imageUrl;
+    if (!a.link && c.url) a.link = c.url;
+    if (!a.pasted) a.pasted = window.TD_AUTOFILL.formatLinkText(c);
+    a.error = '';
+    render();
+    toast((a.searchMock || c.mock ? '已选用 MOCK 示例候选（仅联调）' : '已选用候选') + '：' + String(c.title || '').slice(0, 18) + '…，开始拆解');
+    await afRunAnalyze();
   }
 
   async function afLink() {
@@ -1113,6 +1137,11 @@
     persist();
     a.draft = null;
     a.error = '';
+    a.candidates = [];
+    a.selected = -1;
+    a.searchNote = '';
+    a.searchMock = false;
+    a.searchProvider = '';
     ui.afSwap = null;
     a.market = null;
     a.pasted = '';
@@ -1124,7 +1153,7 @@
     ui.afRunId = (ui.afRunId || 0) + 1;
     afStopBusy();
     const base = afEnsure().apiBase;
-    ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: base, market: null, draft: null, error: '' };
+    ui.auto = { name: '', sub: '', image: '', pasted: '', link: '', apiBase: base, market: null, draft: null, error: '', candidates: [], selected: -1, searchNote: '', searchMock: false, searchProvider: '' };
     ui.afSwap = null;
     render();
   }
@@ -1342,6 +1371,7 @@
       case 'af-parse': afParse(); break;
       case 'af-link': afLink(); break;
       case 'af-fetch': afFetch(); break;
+      case 'af-use-candidate': afUseCandidate(Number(el.getAttribute('data-idx'))); break;
       case 'af-confirm-all': afConfirmAll(); break;
       case 'af-save': afSave(); break;
       case 'af-reset': afReset(); break;

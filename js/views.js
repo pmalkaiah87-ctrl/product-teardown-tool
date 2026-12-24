@@ -1725,6 +1725,8 @@
     const hasImg = !!a.image;
     const hasText = !!(a.name || a.pasted);
     const hasLink = !!(a.link || '').trim();
+    const candidates = Array.isArray(a.candidates) ? a.candidates : [];
+    const hasCandidates = candidates.length > 0;
     const canAnalyze = hasImg || hasText;
     let active = 1;
     const done = [false, false, false, false];
@@ -1752,7 +1754,8 @@
     else if (draft) {
       if (stats.allOk) nextText = '第 4 步：全部确认完成，点击「生成产品」写入产品库并进入拆解工作台。';
       else nextText = '第 3 步：还有 ' + (stats.total - stats.done) + ' 项未确认（字段 ' + (stats.fieldsTotal - stats.fieldsDone) + ' 项、部件 ' + (stats.partsTotal - stats.partsDone) + ' 项），全部确认后才能生成产品。';
-    } else if (hasImg || hasText || hasLink) nextText = '第 2 步：点击「AI 识图拆解」生成草稿；填写了商品链接时，可先点「抓取链接」自动抓取后再拆解。';
+    } else if (hasCandidates) nextText = '第 2 步：从下方候选商品中选择一个并确认拆解；也可以继续修改名称/图片/文本后直接点「AI 识图拆解」。';
+    else if (hasImg || hasText || hasLink) nextText = '第 2 步：点击「AI 识图拆解」生成草稿；填写了商品链接时，可先点「抓取链接」自动抓取后再拆解。';
     else nextText = '第 1 步：先上传产品图片；没有图片时，填写产品名称或粘贴页面文本也可以开始拆解。';
     const elapsed = busy && busy.startedAt ? Math.max(0, Math.floor((Date.now() - busy.startedAt) / 1000)) : 0;
     const busyHtml = busy ? '<div class="af-busy" id="af-busy" role="status" aria-live="polite">' +
@@ -1761,7 +1764,7 @@
       '<div class="muted small">' + esc(busy.detail || '') + '</div>' +
       '<div class="muted small">模型通常需要 30–60 秒；Render 免费实例休眠后首次可能更久，处理中请不要重复点击。</div></div>' +
       '<span class="af-elapsed" id="af-elapsed">已用时 ' + elapsed + ' 秒</span></div>' : '';
-    const errorHtml = error ? '<div class="af-error" role="alert"><b>拆解失败：</b>' + esc(error) +
+    const errorHtml = error ? '<div class="af-error" role="alert"><b>操作失败：</b>' + esc(error) +
       '<div class="muted small">请检查后端地址、网络连接或产品图片后重试；已填写的输入内容不会丢失。</div></div>' : '';
     const guide = '<section class="panel af-guide" id="af-guide">' +
       '<div class="af-guide-head"><h3>拆解流程</h3><span class="af-progress-text" id="af-progress-text">当前第 ' + active + ' / 4 步</span></div>' +
@@ -1779,7 +1782,7 @@
     const dis = busy ? ' disabled' : '';
     const analyzeLabel = busy && (busy.kind === 'analyze' || busy.kind === 'parse') ? '识图拆解中…' : 'AI 识图拆解（通义千问 VL）';
     const linkLabel = busy && busy.kind === 'link' ? '抓取中…' : '抓取链接';
-    const fetchLabel = busy && busy.kind === 'fetch' ? '检索中…' : '从后端检索（P1）';
+    const fetchLabel = busy && busy.kind === 'fetch' ? '搜索中…' : '搜索候选商品';
     const statusText = busy ? '正在拆解…' : (canAnalyze ? '可以开始拆解 ✓' : (hasLink ? '可先抓取链接' : '还需补充素材'));
     const ready = '<div class="af-ready" id="af-ready">' +
       '<span class="af-ready-chip ' + (hasImg ? 'good' : '') + '" id="af-chip-img">图片 ' + (hasImg ? '已上传 ✓' : '未上传') + '</span>' +
@@ -1803,6 +1806,42 @@
       '<button class="btn ghost" data-action="af-fetch"' + dis + '>' + fetchLabel + '</button>' +
       '<span class="muted small">产品拆解：上传图片后点「AI 识图拆解」；没有图片时只能凭名称/文本推断，会给出警告。</span></div>' +
       '</div></div></section>';
+
+    let candidatePanel = '';
+    if (hasCandidates || a.searchNote) {
+      const query = String(a.name || '').trim();
+      const mockFlag = !!(a.searchMock || a.searchProvider === 'mock' || candidates.some(function (c) { return c && c.mock; }));
+      const cards = candidates.map(function (c, idx) {
+        const attrs = c.attrs || c.params || {};
+        const attrChips = Object.keys(attrs).filter(function (k) { return attrs[k] != null && attrs[k] !== ''; }).slice(0, 6).map(function (k) {
+          return '<span class="chip ghost">' + esc(k) + '：' + esc(attrs[k]) + '</span>';
+        }).join('');
+        const score = window.TD_AUTOFILL && window.TD_AUTOFILL.candidateMatchScore ? window.TD_AUTOFILL.candidateMatchScore(query, c.title || '') : null;
+        const mismatch = score != null && score < 50;
+        const img = c.image || c.imageUrl || '';
+        const price = c.price != null ? '<span class="af-cand-price">' + esc(c.currency || 'CNY') + ' ' + esc(String(c.price)) + '</span>' : '';
+        const supplier = c.supplier ? '<span class="muted small">供应商：' + esc(c.supplier) + '</span>' : '';
+        const link = c.url ? '<a class="af-cand-link" href="' + esc(c.url) + '" target="_blank" rel="noopener">查看商品页 ↗</a>' : '';
+        return '<div class="af-cand' + (a.selected === idx ? ' selected' : '') + '">' +
+          (img ? '<div class="af-cand-img"><img src="' + esc(img) + '" alt="候选商品图" loading="lazy"></div>' : '') +
+          '<div class="af-cand-main"><div class="af-cand-title">' + esc(c.title || '（无标题）') + '</div>' +
+          '<div class="af-cand-meta">' + price + supplier + link + '</div>' +
+          (attrChips ? '<div class="af-cand-attrs">' + attrChips + '</div>' : '') +
+          '<div class="af-cand-score ' + (mismatch ? 'warn' : 'good') + '">' +
+          (score != null ? '名称匹配度 ' + score + '%' : '') +
+          (mismatch ? ' ⚠ 与查询词差异较大，请确认是同一产品' : '') + '</div>' +
+          '<div class="muted small">选用后保留你已填写的名称、图片与文本；空文本会填入候选信息，候选标题与参数作为拆解参考。</div>' +
+          '<div class="af-cand-actions"><button type="button" class="btn' + (a.selected === idx ? ' primary' : '') + ' small" data-action="af-use-candidate" data-idx="' + idx + '"' + dis + '>' +
+          (a.selected === idx ? '重新拆解此候选' : '使用此候选并拆解') + '</button></div>' +
+          '</div></div>';
+      }).join('');
+      const mockBanner = mockFlag ? '<div class="af-warn-banner" role="alert"><b>MOCK 示例数据：</b>当前候选来自后端 MOCK 联调数据，不是真实商品，供应商与价格均为样例；请改用真实链接/文本/图片，或配置真实商品搜索源后再使用。</div>' : '';
+      const note = a.searchNote ? '<p class="af-search-note muted small">' + esc(a.searchNote) + '</p>' : '';
+      const headLine = hasCandidates ? '<p class="muted small">查询词：<b>' + esc(query || '（未填写）') + '</b> · 来源：' + esc(a.searchProvider || (mockFlag ? 'mock' : 'search')) + ' · 共 ' + candidates.length + ' 个候选；选定并确认后才会发起拆解。</p>' : '';
+      candidatePanel = '<section class="panel af-panel" id="af-candidates">' +
+        '<h3><span class="af-step-no">2</span> 搜索候选商品</h3>' + mockBanner + headLine +
+        (cards ? '<div class="af-cand-list">' + cards + '</div>' : '') + note + '</section>';
+    }
 
     let draftPanel = '';
     if (draft) {
@@ -1867,7 +1906,7 @@
         '<span class="muted small">未全部确认前不能生成</span></div></section>';
     }
 
-    return head + guide + inputPanel + draftPanel;
+    return head + guide + inputPanel + candidatePanel + draftPanel;
   }
 
   root.TDViews = {

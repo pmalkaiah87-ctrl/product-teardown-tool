@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function loadEnv() {
+  if (process.env.DISABLE_ENV_FILE === '1') return false;
   const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '.env');
   if (!fs.existsSync(file)) return false;
   const text = fs.readFileSync(file, 'utf8');

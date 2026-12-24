@@ -15,8 +15,8 @@ node server/server.mjs
 | 方法 | 路径 | 入参 | 出参 |
 | --- | --- | --- | --- |
 | GET | `/api/health` | - | `{ ok, mock, providers:{dashscope, alibaba1688} }` |
-| POST | `/api/analyze` | `{ name, image? }` | `{ category, categoryName, subCategory, specs[], parts[] }` |
-| POST | `/api/search` | `{ q?, image?, mode? }` | `{ candidates: [{ offerId, title, price, currency, supplier, url, attrs }] }` |
+| POST | `/api/analyze` | `{ name, image? }` | `{ category, categoryName, subCategory, specs[], parts[] }`；`MOCK=0` 且未配置 `DASHSCOPE_API_KEY` 时返回 503 |
+| POST | `/api/search` | `{ q?, name?, image?, mode? }` | `{ candidates: [{ offerId, title, price, currency, supplier, url, attrs, mock? }], warning? }`；`MOCK=0` 且未配置 1688 凭据时返回 503，不回退 mock |
 | POST | `/api/detail` | `{ offerId }` | 单个候选详情（同上结构） |
 
 `image` 支持 `data:image/...;base64,...` 或公网 URL。

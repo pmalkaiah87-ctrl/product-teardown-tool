@@ -57,13 +57,16 @@ const SAMPLE = {
   }
 };
 
-function pick(name) {
+function matchKey(name) {
   const text = String(name || '');
   if (/走步|跑步|treadmill/i.test(text)) return { key: '走步机', cat: 'fitness', catName: '健身器材' };
   if (/单车|健身车|spin|bike/i.test(text)) return { key: '动感单车', cat: 'fitness', catName: '健身器材' };
   if (/床|bed/i.test(text)) return { key: '铁架床', cat: 'furniture', catName: '家居家具' };
   if (/置物架|货架|shelf/i.test(text)) return { key: '置物架', cat: 'furniture', catName: '家居家具' };
-  return { key: '走步机', cat: 'fitness', catName: '健身器材' };
+  return null;
+}
+function pick(name) {
+  return matchKey(name) || { key: '走步机', cat: 'fitness', catName: '健身器材' };
 }
 
 function mockModule(part) {
@@ -107,18 +110,28 @@ export function analyzeMock({ name }) {
 }
 
 export function searchMock({ q }) {
-  const p = pick(q);
+  const text = String(q || '').trim();
+  const p = matchKey(text);
+  if (!p) {
+    return {
+      provider: 'mock',
+      warning: 'MOCK 模式未匹配到示例商品（仅支持走步机 / 动感单车 / 铁架床 / 置物架样例）；真实商品搜索源未配置。',
+      candidates: []
+    };
+  }
   const s = SAMPLE[p.key];
   return {
     provider: 'mock',
+    warning: 'MOCK 示例数据：仅用于联调，不代表真实商品、供应商或报价。',
     candidates: [{
       offerId: 'mock-' + p.key,
-      title: (q ? q + ' · ' : '') + s.title,
+      title: (text ? text + ' · ' : '') + s.title,
       price: s.price,
       currency: 'CNY',
       supplier: s.supplier,
       url: 'https://detail.1688.com/offer/mock-' + encodeURIComponent(p.key) + '.html',
-      attrs: s.attrs
+      attrs: s.attrs,
+      mock: true
     }]
   };
 }

@@ -110,6 +110,10 @@ export async function analyzeWithDashscope({ image, name, title, params }) {
   }
   lines.push('');
   lines.push(PROMPT);
+  if (!image) {
+    lines.push('');
+    lines.push('特别注意：本次没有提供产品图片。所有判断只能依据产品名称和用户提供的文字参数；evidence 必须写“名称/文字推断”或“结构推断”，不得写“图片中可见”“图中可见”“图上可见”等视觉依据（看清写“结构推断”）。warnings 中必须提醒用户补充清晰产品图片后再核对。');
+  }
   const content = [{ type: 'text', text: lines.join('\n') }];
   if (image) content.push({ type: 'image_url', image_url: { url: image } });
   const res = await fetch(BASE() + '/chat/completions', {
