@@ -694,30 +694,39 @@
 
   function flowPanel(state, ui, p) {
     const parts = p.components.filter(function (c) { return c.kind === 'part'; });
+    const editMode = !!(ui.flowEdit && ui.flowEdit.productId === p.id);
+    const dis = editMode ? '' : ' disabled';
     let totalHoursLow = 0;
     let totalHoursHigh = 0;
     let totalLaborLow = 0;
     let totalLaborHigh = 0;
     let hasAnyActual = false;
+    let rateMin = null;
+    let rateMax = null;
+    let rateActualCount = 0;
     const cards = parts.map(function (c, idx) {
       const m = ui.matById[c.materialId];
       const r = C.autoProcessRoute(c, m);
       if (r.hasActual) hasAnyActual = true;
+      if (r.laborRateActual) rateActualCount += 1;
+      if (rateMin == null || r.laborRateLow < rateMin) rateMin = r.laborRateLow;
+      if (rateMax == null || r.laborRateHigh > rateMax) rateMax = r.laborRateHigh;
       totalHoursLow += r.productHoursLow;
       totalHoursHigh += r.productHoursHigh;
       totalLaborLow += r.laborCostLow * r.qty;
       totalLaborHigh += r.laborCostHigh * r.qty;
       const stepRows = r.steps.map(function (s) {
-        const ref = s.reference || { equipment: s.equipment, hoursLow: s.hoursLow, hoursHigh: s.hoursHigh, yieldLow: s.yieldLow, yieldHigh: s.yieldHigh };
+        const ref = s.reference || { equipment: s.equipment, hoursLow: s.hoursLow, hoursHigh: s.hoursHigh, yieldLow: s.yieldLow, yieldHigh: s.yieldHigh, rateLow: s.rateLow, rateHigh: s.rateHigh, skill: s.skill };
         const a = s.actual || {};
         const eqVal = a.equipment ? s.equipment : ref.equipment;
         const stepActual = a.equipment || a.hours || a.yield;
+        const rateTip = s.skill + ' · 参考人工费率 ¥' + fmtFlowRange(s.rateLow, s.rateHigh) + '/h';
         return '<tr' + (stepActual ? ' class="is-actual"' : '') + '>' +
           '<td>' + esc(s.step) + '</td>' +
-          '<td><button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" title="查看工艺说明与来源">' + esc(s.method) + '</button></td>' +
-          '<td><input type="text" class="flow-input flow-equip' + (a.equipment ? ' actual' : '') + '" data-flow-field="equipment" data-part="' + esc(c.id) + '" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" value="' + esc(eqVal) + '" title="可编辑为实际设备；清空或恢复为参考设备" aria-label="' + esc(s.step + ' ' + s.method + ' 设备') + '"></td>' +
-          '<td><input type="number" step="0.001" min="0" class="flow-input flow-num' + (a.hours ? ' actual' : '') + '" data-flow-field="hours" data-part="' + esc(c.id) + '" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" value="' + (a.hours ? esc(fmtFlowNum(s.hoursLow)) : '') + '" placeholder="' + esc(fmtFlowRange(ref.hoursLow, ref.hoursHigh)) + '" title="填入实际工时（h/件），清空恢复参考 ' + esc(fmtFlowRange(ref.hoursLow, ref.hoursHigh)) + ' h/件" aria-label="' + esc(s.step + ' ' + s.method + ' 工时') + '"></td>' +
-          '<td><input type="number" step="0.1" min="0" max="100" class="flow-input flow-num' + (a.yield ? ' actual' : '') + '" data-flow-field="yield" data-part="' + esc(c.id) + '" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" value="' + (a.yield ? esc(fmtFlowNum(s.yieldLow)) : '') + '" placeholder="' + esc(fmtFlowRange(ref.yieldLow, ref.yieldHigh)) + '" title="填入实际良率（%），清空恢复参考 ' + esc(fmtFlowRange(ref.yieldLow, ref.yieldHigh)) + '%" aria-label="' + esc(s.step + ' ' + s.method + ' 良率') + '"></td>' +
+          '<td><button type="button" class="proc-chip link" data-action="open-process" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" title="查看工艺说明与来源 · ' + esc(rateTip) + '">' + esc(s.method) + '</button></td>' +
+          '<td><input type="text" class="flow-input flow-equip' + (a.equipment ? ' actual' : '') + '" data-flow-field="equipment" data-part="' + esc(c.id) + '" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" value="' + esc(eqVal) + '"' + dis + ' title="可编辑为实际设备；清空或恢复为参考设备" aria-label="' + esc(s.step + ' ' + s.method + ' 设备') + '"></td>' +
+          '<td><input type="number" step="0.001" min="0" class="flow-input flow-num' + (a.hours ? ' actual' : '') + '" data-flow-field="hours" data-part="' + esc(c.id) + '" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" value="' + (a.hours ? esc(fmtFlowNum(s.hoursLow)) : '') + '" placeholder="' + esc(fmtFlowRange(ref.hoursLow, ref.hoursHigh)) + '"' + dis + ' title="填入实际工时（h/件），清空恢复参考 ' + esc(fmtFlowRange(ref.hoursLow, ref.hoursHigh)) + ' h/件" aria-label="' + esc(s.step + ' ' + s.method + ' 工时') + '"></td>' +
+          '<td><input type="number" step="0.1" min="0" max="100" class="flow-input flow-num' + (a.yield ? ' actual' : '') + '" data-flow-field="yield" data-part="' + esc(c.id) + '" data-step="' + esc(s.step) + '" data-method="' + esc(s.method) + '" value="' + (a.yield ? esc(fmtFlowNum(s.yieldLow)) : '') + '" placeholder="' + esc(fmtFlowRange(ref.yieldLow, ref.yieldHigh)) + '"' + dis + ' title="填入实际良率（%），清空恢复参考 ' + esc(fmtFlowRange(ref.yieldLow, ref.yieldHigh)) + '%" aria-label="' + esc(s.step + ' ' + s.method + ' 良率') + '"></td>' +
           '</tr>';
       }).join('');
       const careHtml = '<div class="flow-care">' +
@@ -728,15 +737,21 @@
         '<div class="flow-care-col risk"><h4>成本 / 产能风险</h4><ul>' +
         (r.risks || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
         '</ul></div></div>';
-      return '<article class="flow-card" data-flow-part="' + esc(c.id) + '">' +
+      const rateVal = r.laborRateActual && c.laborRateOverride != null ? String(c.laborRateOverride) : '';
+      const ratePlaceholder = fmtFlowRange(r.laborRateLow, r.laborRateHigh);
+      const rateHtml = editMode
+        ? '<span class="flow-rate-edit">人工费率 <input type="number" step="0.1" min="0" class="flow-input flow-num flow-rate-input" data-flow-rate data-part="' + esc(c.id) + '" value="' + esc(rateVal) + '" placeholder="' + esc(ratePlaceholder) + '" title="填入实际人工费率（¥/h），清空恢复按实际工艺难度分级的参考 ¥' + esc(ratePlaceholder) + '/h（' + esc(r.laborSkill) + '）" aria-label="' + esc(c.name + ' 人工费率') + '"><b> ¥/h</b></span>'
+        : '<span class="flow-rate-chip">人工费率 <b>¥' + esc(fmtFlowRange(r.laborRateLow, r.laborRateHigh, '/h')) + '</b>（' + esc(r.laborRateActual ? '实际值' : r.laborSkill) + '参考）</span>';
+      return '<article class="flow-card' + (editMode ? ' is-editing' : '') + '" data-flow-part="' + esc(c.id) + '">' +
         '<div class="flow-head"><div class="flow-title"><span class="flow-idx">' + String(idx + 1).padStart(2, '0') + '</span>' +
         '<b>' + esc(c.name) + '</b><span class="chip">' + esc(c.role || '未定角色') + '</span>' +
         '<span class="chip ghost">' + esc(m ? m.name + (m.family ? ' · ' + m.family : '') : '未绑定材料') + '</span>' +
+        '<span class="chip ghost">复杂度 ×' + esc(r.complexity.factor) + ' · ' + esc(r.complexity.level) + '</span>' +
         '<span class="chip ' + (r.hasActual ? 'actual' : 'est') + '">' + (r.hasActual ? '含实际值' : '参考估算') + '</span></div>' +
         '<div class="flow-head-actions">' +
-        (r.hasActual ? '<button type="button" class="btn small ghost" data-action="flow-reset" data-part="' + esc(c.id) + '">恢复参考</button>' : '') +
+        (!editMode && r.hasActual ? '<button type="button" class="btn small ghost" data-action="flow-reset" data-part="' + esc(c.id) + '">恢复参考</button>' : '') +
         '<button type="button" class="btn small ghost" data-action="proc-edit" data-id="' + esc(c.id) + '">编辑部件</button></div></div>' +
-        '<p class="flow-basis muted small">自动依据：' + esc(r.basis.join(' · ')) + '</p>' +
+        '<p class="flow-basis muted small" title="复杂度依据：' + esc(r.complexity.basis.join(' · ')) + '">自动依据：' + esc(r.basis.join(' · ')) + '</p>' +
         '<div class="table-wrap"><table class="data-table flow-table"><thead><tr><th>工序</th><th>工艺方法</th><th>设备（可编辑）</th><th>工时（h/件）</th><th>良率（%）</th></tr></thead><tbody>' + stepRows + '</tbody></table></div>' +
         '<div class="flow-summary">' +
         '<span>单件' + (r.hasActual ? '' : '参考') + '工时 <b>' + esc(fmtFlowRange(r.unitHoursLow, r.unitHoursHigh, ' h/件')) + '</b></span>' +
@@ -744,22 +759,33 @@
         '<span>累计' + (r.hasActual ? '' : '参考') + '良率 <b>' + esc(fmtFlowRange(r.yieldLow, r.yieldHigh, '%')) + '</b></span>' +
         '<span>' + (r.hasActual ? '' : '参考') + '投料系数 <b>' + esc(fmtFlowRange(r.inputFactorLow, r.inputFactorHigh, ' 倍')) + '</b></span>' +
         '<span>' + (r.hasActual ? '' : '参考') + '产能（单工位 8h 班） <b>' + (r.capacityLow != null ? esc(r.capacityLow + '–' + r.capacityHigh + ' 件/班') : '—') + '</b></span>' +
+        rateHtml +
         '<span>' + (r.hasActual ? '' : '参考') + '人工成本 <b>' + (r.laborCostHigh > 0 ? esc('¥' + fmtFlowRange(r.laborCostLow, r.laborCostHigh, '/件')) : '—') + '</b></span>' +
         '</div>' +
         careHtml +
         '</article>';
     }).join('');
-    return '<section class="panel flow-panel">' +
+    const rateText = rateMin == null
+      ? '¥' + C.PROCESS_LABOR_RATE_CNY + '/h'
+      : (Math.abs(rateMax - rateMin) < 0.01 ? '¥' + fmtFlowNum(rateMin) + '/h' : '¥' + fmtFlowNum(rateMin) + '–' + fmtFlowNum(rateMax) + '/h');
+    return '<section class="panel flow-panel' + (editMode ? ' is-editing' : '') + '">' +
       '<div class="panel-head"><div><h3>生产工艺流程（自动生成）</h3>' +
-      '<p class="muted small">根据部件的角色、材料族、名称、连接方式与已录入工艺链自动推断；设备、工时、良率可直接改成实际值，修改后自动重算产能与人工成本。</p></div>' +
-      '<span class="chip ' + (hasAnyActual ? 'actual' : 'est') + '">' + (hasAnyActual ? '含实际值 · 其余参考' : '全部为估算参考区间') + '</span></div>' +
+      '<p class="muted small">按部件制造复杂度（角色、材料族、层级、件重、重要度、连接方式）分级估算工时与良率，按实际工艺难度分级估算人工费率；点「修改」后可编辑，点「保存」后生效并重算产能与人工成本。</p></div>' +
+      '<div class="flow-head-right">' +
+      '<span class="chip ' + (editMode ? 'est' : (hasAnyActual ? 'actual' : 'est')) + '">' + (editMode ? '编辑中 · 未保存' : (hasAnyActual ? '含实际值 · 其余参考' : '全部为估算参考区间')) + '</span>' +
+      '<div class="flow-edit-bar">' +
+      '<button type="button" class="btn small' + (editMode ? ' ghost' : '') + '" data-action="flow-edit"' + (editMode ? ' disabled' : '') + '>修改</button>' +
+      '<button type="button" class="btn small' + (editMode ? '' : ' ghost') + '" data-action="flow-save"' + (editMode ? '' : ' disabled') + '>保存</button>' +
+      '</div></div></div>' +
       '<div class="flow-overview">' +
       '<span>部件 <b>' + parts.length + ' 件</b></span>' +
       '<span>单台' + (hasAnyActual ? '' : '参考') + '工时合计 <b>' + esc(fmtFlowRange(totalHoursLow, totalHoursHigh, ' h/台')) + '</b></span>' +
       '<span>单台' + (hasAnyActual ? '' : '参考') + '人工成本合计 <b>' + esc('¥' + fmtFlowRange(totalLaborLow, totalLaborHigh, '/台')) + '</b></span>' +
-      '<span>人工费率口径 <b>¥' + C.PROCESS_LABOR_RATE_CNY + '/h（参考）</b></span>' +
+      '<span>人工费率口径 <b>' + esc(rateText) + '（' + (rateActualCount ? '含实际费率，' : '') + '按实际工艺难度分级）</b></span>' +
       '</div>' +
-      '<p class="muted small flow-edit-hint">设备、工时、良率可直接编辑：填入数值即切换为实际值标记并立即重算下方产能与人工成本；清空数值恢复参考区间，点卡片右上「恢复参考」可一键还原该部件。</p>' +
+      '<p class="muted small flow-edit-hint">' + (editMode
+        ? '编辑模式：可修改各部件设备、工时、良率与人工费率；点右上「保存」后生效并重算产能与人工成本，未保存的改动不计入汇总。清空输入框可恢复该字段的参考值。'
+        : '点右上「修改」后可编辑各部件设备、工时、良率与人工费率；点「保存」后生效并重算产能与人工成本。') + '</p>' +
       (cards ? '<div class="flow-grid">' + cards + '</div>' : '<div class="empty big"><p>还没有部件，先在「结构拆解」添加部件。</p></div>') +
       '<p class="flow-disclaimer muted small">' + esc(C.PROCESS_ROUTE_DISCLAIMER) + '</p>' +
       '</section>';

@@ -37,6 +37,7 @@
     afSwap: null,
     npSwap: null,
     npLastMaterial: '',
+    flowEdit: null,
     auto: { name: '', sub: '', image: '', pasted: '', link: '', apiBase: '', market: null, draft: null },
     route: { name: 'products' },
     lastRouteKey: ''
@@ -120,6 +121,7 @@
     const isNewRoute = routeKey(route) !== ui.lastRouteKey;
     ui.route = route;
     ui.lastRouteKey = routeKey(route);
+    if (ui.flowEdit && (route.name !== 'product' || route.id !== ui.flowEdit.productId || ui.prodView !== 'flow')) ui.flowEdit = null;
 
     let html = '';
     if (route.name === 'product') html = V.productPage(state, ui, route.id);
@@ -346,47 +348,74 @@
     render();
   }
 
-  /* 工艺流程：把设备 / 工时 / 良率改为实际值并按实际值重算路线 */
-  function updateFlowActual(input) {
+  /* 工艺流程：点「修改」进入编辑态，点「保存」后一次性校验写入并重算 */
+  function beginFlowEdit() {
     const product = currentProduct();
-    if (!product || !input) return;
-    const partId = input.getAttribute('data-part');
-    const part = product.components.filter(function (c) { return c.id === partId; })[0];
-    if (!part) return;
-    const field = input.getAttribute('data-flow-field');
-    const step = input.getAttribute('data-step') || '';
-    const method = input.getAttribute('data-method') || '';
-    const key = step + '|' + method;
-    const mat = state.materials.filter(function (m) { return m.id === part.materialId; })[0];
-    const base = C.autoProcessRoute(Object.assign({}, part, { flowOverrides: {} }), mat);
-    const baseStep = base.steps.filter(function (s) { return s.step === step && s.method === method; })[0];
-    if (!part.flowOverrides || typeof part.flowOverrides !== 'object' || Array.isArray(part.flowOverrides)) part.flowOverrides = {};
-    const cur = Object.assign({}, part.flowOverrides[key] || {});
-    const raw = String(input.value == null ? '' : input.value).trim();
-    if (field === 'equipment') {
-      if (!raw || (baseStep && raw === baseStep.equipment)) delete cur.equipment;
-      else cur.equipment = raw;
-    } else if (field === 'hours') {
-      if (!raw) delete cur.hours;
-      else {
-        const n = Number(raw);
-        if (!isFinite(n) || n < 0) { toast('工时需为不小于 0 的数字'); render(); return; }
-        cur.hours = Math.round(n * 10000) / 10000;
+    if (!product) return;
+    ui.flowEdit = { productId: product.id };
+    render();
+  }
+
+  function saveFlowEdit() {
+    const product = currentProduct();
+    if (!product || !ui.flowEdit || ui.flowEdit.productId !== product.id) return;
+    const cards = Array.prototype.slice.call(document.querySelectorAll('.flow-card[data-flow-part]'));
+    const updates = [];
+    let error = '';
+    cards.forEach(function (card) {
+      const partId = card.getAttribute('data-flow-part');
+      const part = product.components.filter(function (c) { return c.id === partId; })[0];
+      if (!part) return;
+      const mat = state.materials.filter(function (m) { return m.id === part.materialId; })[0];
+      const base = C.autoProcessRoute(Object.assign({}, part, { flowOverrides: {}, laborRateOverride: null }), mat);
+      const overrides = {};
+      card.querySelectorAll('[data-flow-field]').forEach(function (inp) {
+        const field = inp.getAttribute('data-flow-field');
+        const step = inp.getAttribute('data-step') || '';
+        const method = inp.getAttribute('data-method') || '';
+        const key = step + '|' + method;
+        const baseStep = base.steps.filter(function (s) { return s.step === step && s.method === method; })[0];
+        const raw = String(inp.value == null ? '' : inp.value).trim();
+        if (!raw) return;
+        const cur = Object.assign({}, overrides[key] || {});
+        if (field === 'equipment') {
+          if (baseStep && raw === baseStep.equipment) delete cur.equipment;
+          else cur.equipment = raw;
+        } else if (field === 'hours') {
+          const n = Number(raw);
+          if (!isFinite(n) || n < 0) { error = part.name + ' 的 ' + step + '·' + method + ' 工时需为不小于 0 的数字'; return; }
+          cur.hours = Math.round(n * 10000) / 10000;
+        } else if (field === 'yield') {
+          const n = Number(raw);
+          if (!isFinite(n) || n < 0 || n > 100) { error = part.name + ' 的 ' + step + '·' + method + ' 良率需在 0–100 之间'; return; }
+          cur.yield = Math.round(n * 100) / 100;
+        }
+        if (Object.keys(cur).length) overrides[key] = cur;
+        else delete overrides[key];
+      });
+      const rateInput = card.querySelector('[data-flow-rate]');
+      let rateOverride = null;
+      if (rateInput) {
+        const rawRate = String(rateInput.value == null ? '' : rateInput.value).trim();
+        if (rawRate) {
+          const nr = Number(rawRate);
+          if (!isFinite(nr) || nr <= 0) error = part.name + ' 的人工费率需为大于 0 的数字';
+          else rateOverride = Math.round(nr * 100) / 100;
+        }
       }
-    } else if (field === 'yield') {
-      if (!raw) delete cur.yield;
-      else {
-        const n = Number(raw);
-        if (!isFinite(n) || n < 0 || n > 100) { toast('良率需在 0–100 之间'); render(); return; }
-        cur.yield = Math.round(n * 100) / 100;
-      }
-    }
-    if (Object.keys(cur).length) part.flowOverrides[key] = cur;
-    else delete part.flowOverrides[key];
-    if (!Object.keys(part.flowOverrides).length) delete part.flowOverrides;
+      updates.push({ part: part, overrides: overrides, rateOverride: rateOverride });
+    });
+    if (error) { toast(error); return; }
+    updates.forEach(function (u) {
+      if (Object.keys(u.overrides).length) u.part.flowOverrides = u.overrides;
+      else delete u.part.flowOverrides;
+      if (u.rateOverride != null) u.part.laborRateOverride = u.rateOverride;
+      else delete u.part.laborRateOverride;
+    });
+    ui.flowEdit = null;
     persist();
     render();
-    toast('已更新实际值，已重算产能与人工成本');
+    toast('已保存实际值，已重算产能与人工成本');
   }
 
   function removePart(id) {
@@ -1121,11 +1150,18 @@
         ui.prodView = 'structure';
         render();
         break;
+      case 'flow-edit':
+        beginFlowEdit();
+        break;
+      case 'flow-save':
+        saveFlowEdit();
+        break;
       case 'flow-reset': {
         const product = currentProduct();
         const part = product && product.components.filter(function (c) { return c.id === el.getAttribute('data-part'); })[0];
         if (part) {
           delete part.flowOverrides;
+          delete part.laborRateOverride;
           persist();
           render();
           toast('已恢复参考区间');
@@ -1499,11 +1535,7 @@
   });
 
   document.addEventListener('change', function (e) {
-    const flowInput = e.target.closest && e.target.closest('[data-flow-field]');
-    if (flowInput) {
-      updateFlowActual(flowInput);
-      return;
-    }
+    if (e.target.closest && (e.target.closest('[data-flow-field]') || e.target.closest('[data-flow-rate]'))) return;
     const stepSel = e.target.closest && e.target.closest('[data-proc-step]');
     if (stepSel) {
       const row = stepSel.closest('.proc-row');

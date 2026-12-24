@@ -85,7 +85,9 @@ test('按部件特征自动生成工艺流程：设备、工时、良率均为�
   assert.ok(route.unitHoursHigh > route.unitHoursLow);
   assert.ok(Math.abs(route.productHoursLow - route.unitHoursLow * 2) < 0.01);
   assert.ok(route.yieldLow < route.yieldHigh && route.yieldHigh < 100);
-  assert.ok(route.laborCostLow > 0 && route.laborCostLow === Math.round(route.unitHoursLow * 45 * 100) / 100);
+  assert.ok(route.laborCostLow > 0 && Math.abs(route.laborCostLow - route.unitHoursLow * route.laborRateLow) < 0.05);
+  assert.ok(route.laborRateLow >= 32 && route.laborRateHigh <= 65, '人工费率应落在工序难度分级参考区间内');
+  assert.ok(route.laborRateLow < route.laborRateHigh, '不同工序难度应产生费率区间');
   assert.ok(route.capacityLow > 0 && route.capacityHigh > route.capacityLow);
   assert.ok(route.note.indexOf('估算参考区间') >= 0);
   assert.ok(route.controls.length >= 2 && route.controls.length <= 4, '关键控制点数量异常');
@@ -136,8 +138,8 @@ test('工艺流程设备、工时、良率可改为实际值并自动重算产�
   assert.equal(s.reference.hoursHigh, weld.reference.hoursHigh);
 
   assert.ok(route.unitHoursHigh < base.unitHoursHigh, '实际工时 0.1 应低于参考上限');
-  assert.ok(Math.abs(route.laborCostHigh - route.unitHoursHigh * 45) < 0.02, '人工成本应随工时重算');
-  assert.ok(Math.abs(route.laborCostLow - route.unitHoursLow * 45) < 0.02);
+  assert.ok(Math.abs(route.laborCostHigh - route.unitHoursHigh * route.laborRateHigh) < 0.05, '人工成本应随工时与分级费率重算');
+  assert.ok(Math.abs(route.laborCostLow - route.unitHoursLow * route.laborRateLow) < 0.05);
   assert.ok(Math.abs(route.productHoursHigh - route.unitHoursHigh * route.qty) < 0.01, '每台工时应按数量重算');
   const expectedYieldLow = Math.round(route.steps.reduce((p, x) => p * x.yieldLow / 100, 1) * 1000) / 10;
   assert.ok(Math.abs(route.yieldLow - expectedYieldLow) < 0.11, '累计良率应按新良率重算');
@@ -150,6 +152,33 @@ test('工艺流程设备、工时、良率可改为实际值并自动重算产�
   assert.equal(invalid.hasActual, true, '良率 150 会按 100 处理，负工时与空设备被忽略');
   assert.equal(invalid.steps.filter((x) => x.step === '连接' && x.method === '焊接')[0].equipment, weld.reference.equipment);
   assert.equal(invalid.steps.filter((x) => x.step === '连接' && x.method === '焊接')[0].yieldHigh, 100);
+});
+
+test('工时、良率与人工费率按部件复杂度和工序难度分级估算，支持人工费率覆盖', () => {
+  const frame = core.autoProcessRoute({ id: 'f1', kind: 'part', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 1, importance: 5, materialId: 'steel-q235', process: [] }, matById.get('steel-q235'));
+  const cover = core.autoProcessRoute({ id: 'c1', kind: 'part', name: '电机罩', role: '外观件', layer: '零件', connection: '无', qty: 1, importance: 3, materialId: 'abs', process: [] }, matById.get('abs'));
+  const screw = core.autoProcessRoute({ id: 's1', kind: 'part', name: 'M5 螺丝', role: '紧固件', layer: '标准件', connection: '无', qty: 1, importance: 3, materialId: 'steel-q235', process: [] }, matById.get('steel-q235'));
+  const box = core.autoProcessRoute({ id: 'b1', kind: 'part', name: '整机纸箱', role: '包装', layer: '包装', connection: '无', qty: 1, importance: 2, materialId: 'corrugated', process: [] }, matById.get('corrugated'));
+
+  assert.ok(frame.complexity.factor > cover.complexity.factor, '结构总成框架应比普通外观件更复杂');
+  assert.ok(cover.complexity.factor > screw.complexity.factor, '普通外观件应比标准件更复杂');
+  assert.ok(screw.complexity.factor >= box.complexity.factor, '标准件复杂度不应低于包装');
+  assert.ok(frame.unitHoursHigh > cover.unitHoursHigh && cover.unitHoursHigh > screw.unitHoursHigh, '工时上限应体现制造复杂度差异');
+  assert.ok(frame.laborRateLow > cover.laborRateLow && cover.laborRateLow > screw.laborRateLow, '人工费率应按工艺难度分级，而不是固定值');
+  assert.ok(frame.laborRateHigh > 45 && screw.laborRateHigh <= 40, '焊接与标准件抽检应对应不同技能档费率');
+  assert.ok(cover.yieldLow !== frame.yieldLow || cover.yieldHigh !== frame.yieldHigh, '不同复杂度部件的良率区间应有差异');
+  assert.ok(frame.complexity.basis.length >= 3 && frame.complexity.basis.some((b) => b.indexOf('角色') >= 0));
+  assert.ok(frame.laborCostLow < frame.laborCostHigh);
+
+  const overridePart = { id: 'f2', kind: 'part', name: '主框架钢管', role: '结构件', layer: '总成', connection: '焊接', qty: 1, importance: 5, materialId: 'steel-q235', process: [], laborRateOverride: 55 };
+  const withRate = core.autoProcessRoute(overridePart, matById.get('steel-q235'));
+  assert.equal(withRate.laborRateActual, true);
+  assert.equal(withRate.laborRateLow, 55);
+  assert.equal(withRate.laborRateHigh, 55);
+  assert.equal(withRate.hasActual, true);
+  assert.ok(Math.abs(withRate.laborCostHigh - withRate.unitHoursHigh * 55) < 0.05);
+  assert.equal(core.processSkillForRate(55), '精密/高技能');
+  assert.equal(core.processSkillForRate(40), '熟练操作');
 });
 
 test('PROCESS_PARAMS 覆盖 PROCESS_LIBRARY 的全部方法', () => {

@@ -724,34 +724,34 @@
 
   /* 工艺流程参考参数：设备、单件工时（h/件）与良率（%）均为参考区间估算，用于成本与产能初筛 */
   const PROCESS_LABOR_RATE_CNY = 45;
-  const PROCESS_ROUTE_DISCLAIMER = '设备、工时、良率与人工成本均为基于通用工艺经验的估算参考区间，不代表实际产线报价或承诺产能；实际值受设备型号、自动化程度、批量、模具、熟练度与现场管理影响，需以供应商报价和试产实测校准。参考人工费率按 ¥45/h 计，不含设备折旧、能耗、管理费与不良材料损失。';
+  const PROCESS_ROUTE_DISCLAIMER = '设备、工时、良率与人工成本均为基于通用工艺经验的估算参考区间，并已按部件制造复杂度（角色、材料族、层级、件重、重要度、连接方式）与工序难度做分级估算，不代表实际产线报价或承诺产能；实际值受设备型号、自动化程度、批量、模具、熟练度与现场管理影响，需以供应商报价和试产实测校准。参考人工费率按工序难度分级（约 ¥32–65/h），不含设备折旧、能耗、管理费与不良材料损失。';
   const PROCESS_PARAMS = {
-    '激光切割': { equip: '光纤激光切割机', hours: [0.02, 0.06], yield: [98, 99.5] },
-    '锯切': { equip: '圆盘锯 / 带锯机', hours: [0.015, 0.04], yield: [97, 99] },
-    '冲压': { equip: '冲床 + 模具', hours: [0.008, 0.025], yield: [96, 99] },
-    '裁切': { equip: '裁断机 / 裁切工位', hours: [0.01, 0.03], yield: [98, 99.5] },
-    '折弯': { equip: '数控折弯机', hours: [0.02, 0.05], yield: [97, 99] },
-    '注塑': { equip: '注塑机 + 模具', hours: [0.01, 0.04], yield: [95, 98.5] },
-    '挤出': { equip: '挤出机 / 挤出生线', hours: [0.01, 0.03], yield: [95, 98] },
-    '压铸': { equip: '压铸机 + 模具', hours: [0.015, 0.05], yield: [93, 97] },
-    '发泡': { equip: '发泡成型机', hours: [0.02, 0.06], yield: [93, 97] },
-    '焊接': { equip: '焊机 / 焊接机械手', hours: [0.05, 0.15], yield: [94, 98] },
-    '螺栓': { equip: '电动螺丝刀 / 装配工位', hours: [0.01, 0.03], yield: [98, 99.5] },
-    '铆接': { equip: '铆接机 / 铆枪', hours: [0.015, 0.04], yield: [97, 99] },
-    '卡扣': { equip: '装配工位', hours: [0.008, 0.02], yield: [98, 99.5] },
-    '胶接': { equip: '点胶机 / 涂胶工位', hours: [0.02, 0.05], yield: [95, 98.5] },
-    '缝制': { equip: '工业缝纫机', hours: [0.03, 0.08], yield: [96, 99] },
-    '喷塑': { equip: '喷塑线 + 固化炉', hours: [0.02, 0.05], yield: [94, 98] },
-    '电镀': { equip: '电镀线', hours: [0.02, 0.06], yield: [93, 97] },
-    '阳极氧化': { equip: '阳极氧化线', hours: [0.02, 0.06], yield: [94, 98] },
-    '喷涂': { equip: '喷漆房', hours: [0.02, 0.05], yield: [93, 97.5] },
-    '无': { equip: '—', hours: [0, 0], yield: [100, 100] },
-    '预装': { equip: '装配工位', hours: [0.02, 0.06], yield: [97, 99] },
-    '总装': { equip: '总装工位', hours: [0.04, 0.12], yield: [96, 99] },
-    '调试': { equip: '调试 / 测试台', hours: [0.03, 0.08], yield: [95, 98] },
-    '全检': { equip: '检验工位 + 检具', hours: [0.01, 0.03], yield: [99, 100] },
-    '抽检': { equip: '抽检工位', hours: [0.003, 0.01], yield: [99, 100] },
-    '老化测试': { equip: '老化测试台', hours: [0.05, 0.2], yield: [97, 99.5] }
+    '激光切割': { equip: '光纤激光切割机', hours: [0.02, 0.06], yield: [98, 99.5], rate: [52, 65], skill: '精密/高技能' },
+    '锯切': { equip: '圆盘锯 / 带锯机', hours: [0.015, 0.04], yield: [97, 99], rate: [38, 45], skill: '熟练操作' },
+    '冲压': { equip: '冲床 + 模具', hours: [0.008, 0.025], yield: [96, 99], rate: [40, 48], skill: '熟练操作' },
+    '裁切': { equip: '裁断机 / 裁切工位', hours: [0.01, 0.03], yield: [98, 99.5], rate: [32, 38], skill: '基础操作' },
+    '折弯': { equip: '数控折弯机', hours: [0.02, 0.05], yield: [97, 99], rate: [43, 50], skill: '熟练操作' },
+    '注塑': { equip: '注塑机 + 模具', hours: [0.01, 0.04], yield: [95, 98.5], rate: [40, 47], skill: '熟练操作' },
+    '挤出': { equip: '挤出机 / 挤出生线', hours: [0.01, 0.03], yield: [95, 98], rate: [38, 45], skill: '熟练操作' },
+    '压铸': { equip: '压铸机 + 模具', hours: [0.015, 0.05], yield: [93, 97], rate: [46, 55], skill: '技术工种' },
+    '发泡': { equip: '发泡成型机', hours: [0.02, 0.06], yield: [93, 97], rate: [36, 43], skill: '熟练操作' },
+    '焊接': { equip: '焊机 / 焊接机械手', hours: [0.05, 0.15], yield: [94, 98], rate: [48, 58], skill: '技术工种' },
+    '螺栓': { equip: '电动螺丝刀 / 装配工位', hours: [0.01, 0.03], yield: [98, 99.5], rate: [36, 42], skill: '基础操作' },
+    '铆接': { equip: '铆接机 / 铆枪', hours: [0.015, 0.04], yield: [97, 99], rate: [40, 46], skill: '熟练操作' },
+    '卡扣': { equip: '装配工位', hours: [0.008, 0.02], yield: [98, 99.5], rate: [32, 38], skill: '基础操作' },
+    '胶接': { equip: '点胶机 / 涂胶工位', hours: [0.02, 0.05], yield: [95, 98.5], rate: [36, 42], skill: '熟练操作' },
+    '缝制': { equip: '工业缝纫机', hours: [0.03, 0.08], yield: [96, 99], rate: [35, 42], skill: '熟练操作' },
+    '喷塑': { equip: '喷塑线 + 固化炉', hours: [0.02, 0.05], yield: [94, 98], rate: [40, 46], skill: '熟练操作' },
+    '电镀': { equip: '电镀线', hours: [0.02, 0.06], yield: [93, 97], rate: [43, 52], skill: '技术工种' },
+    '阳极氧化': { equip: '阳极氧化线', hours: [0.02, 0.06], yield: [94, 98], rate: [44, 52], skill: '技术工种' },
+    '喷涂': { equip: '喷漆房', hours: [0.02, 0.05], yield: [93, 97.5], rate: [38, 45], skill: '熟练操作' },
+    '无': { equip: '—', hours: [0, 0], yield: [100, 100], rate: [32, 36], skill: '基础操作' },
+    '预装': { equip: '装配工位', hours: [0.02, 0.06], yield: [97, 99], rate: [36, 42], skill: '基础操作' },
+    '总装': { equip: '总装工位', hours: [0.04, 0.12], yield: [96, 99], rate: [38, 45], skill: '熟练操作' },
+    '调试': { equip: '调试 / 测试台', hours: [0.03, 0.08], yield: [95, 98], rate: [48, 58], skill: '技术工种' },
+    '全检': { equip: '检验工位 + 检具', hours: [0.01, 0.03], yield: [99, 100], rate: [34, 40], skill: '基础操作' },
+    '抽检': { equip: '抽检工位', hours: [0.003, 0.01], yield: [99, 100], rate: [32, 36], skill: '基础操作' },
+    '老化测试': { equip: '老化测试台', hours: [0.05, 0.2], yield: [97, 99.5], rate: [38, 45], skill: '熟练操作' }
   };
 
   /* 各工艺方法的通用生产关注点与风险提示（通识整理，需按实际产线校准） */
@@ -871,8 +871,44 @@
     return PROCESS_PARAMS[method] || PROCESS_PARAMS['全检'];
   }
 
+  /* 部件制造复杂度：按角色、材料族、层级、件重与重要度分级估算，让各部件参考工时/良率有差异 */
+  function processComplexityFor(part, material) {
+    const p = part || {};
+    const m = material || {};
+    const roleW = { '结构件': 1.06, '功能件': 1.18, '外观件': 1.10, '软性件': 0.92, '表面处理': 1.05, '电子件': 1.25, '紧固件': 0.72, '包装': 0.72 }[p.role] || 1.0;
+    const familyW = { '金属': 1.08, '板材': 1.08, '塑料': 0.96, '橡胶/弹性体': 0.94, '软性材料': 1.0, '表面处理': 1.05, '电子/磁材': 1.25, '包装': 0.80 }[m.family] || 1.0;
+    const layerW = { '总成': 1.12, '零件': 1.0, '标准件': 0.78, '包装': 0.85 }[p.layer] || 1.0;
+    const weightKg = Math.max(0, Number(p.weightKg) || 0);
+    const weightW = weightKg > 0 ? Math.max(0.85, Math.min(1.7, Math.pow(weightKg / 0.5, 0.18))) : 1.0;
+    const importance = Math.max(1, Math.min(5, Number(p.importance) || 3));
+    const importanceW = 0.94 + importance * 0.02;
+    const factor = Math.max(0.55, Math.min(2.2, Math.round(roleW * familyW * layerW * weightW * importanceW * 100) / 100));
+    const basis = [];
+    if (p.role) basis.push('角色 ' + p.role + ' ×' + roleW.toFixed(2));
+    if (m.family) basis.push('材料族 ' + m.family + ' ×' + familyW.toFixed(2));
+    if (p.layer) basis.push('层级 ' + p.layer + ' ×' + layerW.toFixed(2));
+    if (weightKg > 0) basis.push('件重 ' + (Math.round(weightKg * 100) / 100) + 'kg ×' + weightW.toFixed(2));
+    basis.push('重要度 ' + importance + ' ×' + importanceW.toFixed(2));
+    const level = factor >= 1.35 ? '复杂' : factor >= 1.08 ? '较复杂' : factor >= 0.82 ? '常规' : '简单';
+    return { factor: factor, level: level, basis: basis };
+  }
+
+  function processConnectionFactor(connection) {
+    return { '焊接': 1.18, '铆接': 1.10, '螺栓': 1.04, '卡箍': 1.0, '胶接': 1.06, '缝制': 1.04, '卡扣': 0.96, '无': 0.90 }[connection] || 1.0;
+  }
+
+  function processSkillForRate(rate) {
+    const n = Number(rate) || 0;
+    if (n >= 52) return '精密/高技能';
+    if (n >= 44) return '技术工种';
+    if (n >= 38) return '熟练操作';
+    return '基础操作';
+  }
+
   function makeRouteStep(step, method) {
     const p = processParamsFor(method);
+    const rateLow = p.rate ? p.rate[0] : PROCESS_LABOR_RATE_CNY;
+    const rateHigh = p.rate ? p.rate[1] : rateLow;
     return {
       step: step,
       method: method,
@@ -881,12 +917,18 @@
       hoursHigh: p.hours[1],
       yieldLow: p.yield[0],
       yieldHigh: p.yield[1],
+      rateLow: rateLow,
+      rateHigh: rateHigh,
+      skill: p.skill || processSkillForRate((rateLow + rateHigh) / 2),
       reference: {
         equipment: p.equip,
         hoursLow: p.hours[0],
         hoursHigh: p.hours[1],
         yieldLow: p.yield[0],
-        yieldHigh: p.yield[1]
+        yieldHigh: p.yield[1],
+        rateLow: rateLow,
+        rateHigh: rateHigh,
+        skill: p.skill || processSkillForRate((rateLow + rateHigh) / 2)
       },
       actual: { equipment: false, hours: false, yield: false },
       estimate: true
@@ -1121,9 +1163,35 @@
     const p = part || {};
     const m = material || {};
     const qty = Math.max(1, Number(p.qty) || 1);
+    const complexity = processComplexityFor(p, m);
     const rawSteps = autoProcessSteps(p, m);
     const steps = rawSteps.map(function (s) {
       const step = makeRouteStep(s.step, s.method);
+      const connFactor = step.step === '连接' ? processConnectionFactor(p.connection) : 1.0;
+      const factor = complexity.factor * connFactor;
+      const base = step.reference;
+      if (base.hoursLow > 0 || base.hoursHigh > 0) {
+        step.hoursLow = roundFlow(base.hoursLow * factor, 4);
+        step.hoursHigh = roundFlow(base.hoursHigh * factor, 4);
+      }
+      if (base.yieldLow < 100 || base.yieldHigh < 100) {
+        const shift = (complexity.factor - 1) * 2.5 + (connFactor - 1) * 1.5;
+        const yLow = Math.max(85, Math.min(99.9, roundFlow(base.yieldLow - shift, 1)));
+        const yHigh = Math.max(yLow, Math.min(99.9, roundFlow(base.yieldHigh - shift * 0.6, 1)));
+        step.yieldLow = yLow;
+        step.yieldHigh = yHigh;
+      }
+      step.complexityFactor = roundFlow(factor, 2);
+      step.reference = {
+        equipment: base.equipment,
+        hoursLow: step.hoursLow,
+        hoursHigh: step.hoursHigh,
+        yieldLow: step.yieldLow,
+        yieldHigh: step.yieldHigh,
+        rateLow: step.rateLow,
+        rateHigh: step.rateHigh,
+        skill: step.skill
+      };
       if (s.note) step.note = s.note;
       step.manual = !!s.manual;
       return step;
@@ -1167,12 +1235,36 @@
     });
     if (!steps.length) { yieldLow = 100; yieldHigh = 100; yieldLow = 1; yieldHigh = 1; }
     const hasManual = rawSteps.some(function (s) { return s.manual; });
+    const rateRaw = p.laborRateOverride;
+    const rateOverride = Number(rateRaw);
+    const hasRateOverride = rateRaw !== '' && rateRaw != null && isFinite(rateOverride) && rateOverride > 0;
+    let laborCostLow = 0;
+    let laborCostHigh = 0;
+    let rateNumLow = 0;
+    let rateNumHigh = 0;
+    let rateHoursLow = 0;
+    let rateHoursHigh = 0;
+    steps.forEach(function (s) {
+      const rl = hasRateOverride ? rateOverride : (Number(s.rateLow) || PROCESS_LABOR_RATE_CNY);
+      const rh = hasRateOverride ? rateOverride : (Number(s.rateHigh) || rl);
+      laborCostLow += s.hoursLow * rl;
+      laborCostHigh += s.hoursHigh * rh;
+      rateNumLow += s.hoursLow * rl;
+      rateNumHigh += s.hoursHigh * rh;
+      rateHoursLow += s.hoursLow;
+      rateHoursHigh += s.hoursHigh;
+    });
+    if (hasRateOverride) hasActual = true;
+    const laborRateLow = hasRateOverride ? rateOverride : (rateHoursLow > 0 ? rateNumLow / rateHoursLow : PROCESS_LABOR_RATE_CNY);
+    const laborRateHigh = hasRateOverride ? rateOverride : (rateHoursHigh > 0 ? rateNumHigh / rateHoursHigh : laborRateLow);
+    const laborSkill = processSkillForRate((laborRateLow + laborRateHigh) / 2);
     const basis = [];
     if (p.role) basis.push('角色：' + p.role);
     if (m.family) basis.push('材料：' + (m.name || '未绑定') + ' · ' + m.family);
     else if (m.name) basis.push('材料：' + m.name);
     if (p.connection) basis.push('连接：' + p.connection);
     basis.push(hasManual ? '工艺：沿用已录入工艺链' : '工艺：按部件特征自动推断');
+    basis.push('复杂度：×' + complexity.factor + '（' + complexity.level + '）');
     const capacityLow = unitHoursHigh > 0 ? Math.floor(8 / unitHoursHigh * yieldLow) : null;
     const capacityHigh = unitHoursLow > 0 ? Math.floor(8 / unitHoursLow * yieldHigh) : null;
     const care = processCareFor(p, steps, {
@@ -1188,6 +1280,7 @@
       hasActual: hasActual,
       steps: steps,
       basis: basis,
+      complexity: { factor: complexity.factor, level: complexity.level, basis: complexity.basis },
       qty: qty,
       unitHoursLow: roundFlow(unitHoursLow, 3),
       unitHoursHigh: roundFlow(unitHoursHigh, 3),
@@ -1199,9 +1292,13 @@
       inputFactorHigh: roundFlow(1 / (yieldLow || 1), 2),
       capacityLow: capacityLow,
       capacityHigh: capacityHigh,
-      laborCostLow: roundFlow(unitHoursLow * PROCESS_LABOR_RATE_CNY, 2),
-      laborCostHigh: roundFlow(unitHoursHigh * PROCESS_LABOR_RATE_CNY, 2),
-      laborRate: PROCESS_LABOR_RATE_CNY,
+      laborCostLow: roundFlow(laborCostLow, 2),
+      laborCostHigh: roundFlow(laborCostHigh, 2),
+      laborRate: roundFlow((laborRateLow + laborRateHigh) / 2, 2),
+      laborRateLow: roundFlow(laborRateLow, 2),
+      laborRateHigh: roundFlow(laborRateHigh, 2),
+      laborRateActual: hasRateOverride,
+      laborSkill: laborSkill,
       controls: care.controls,
       risks: care.risks,
       note: PROCESS_ROUTE_DISCLAIMER
@@ -1648,6 +1745,9 @@
     PROCESS_ROUTE_DISCLAIMER: PROCESS_ROUTE_DISCLAIMER,
     PROCESS_PARAMS: PROCESS_PARAMS,
     PROCESS_CARE: PROCESS_CARE,
+    processComplexityFor: processComplexityFor,
+    processConnectionFactor: processConnectionFactor,
+    processSkillForRate: processSkillForRate,
     autoProcessSteps: autoProcessSteps,
     effectiveProcessSteps: effectiveProcessSteps,
     isAutoProcess: isAutoProcess,
